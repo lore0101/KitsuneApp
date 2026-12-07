@@ -1,0 +1,10 @@
+{
+  "theme": "dark",
+  "language": "it",
+  "ghidra_path": "",
+  "last_binary_dir": "",
+  "font_size": 10,
+  "start_fullscreen": false,
+  "auto_decompile": false,
+  "ghidra_timeout": 120
+}

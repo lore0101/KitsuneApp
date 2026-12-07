@@ -1,0 +1,38 @@
+# Byte-compiled / Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+
+# User configuration, personal paths & per-binary analysis databases
+conf/settings.json
+conf/project_*.json
+conf/patches_*.json
+conf/symbols_*.json
+conf/*.tmp
+conf/*.bak
+
+# Local compiled ELF binaries & patched outputs
+local_binaries/
+examples/demo_crackme_pie
+examples/demo_crackme_stripped
+examples/demo_workbench_nopie
+*_patched
+*.elf
+*.out
+*.o
+
+# OS / Editor files
+.DS_Store
+.idea/
+.vscode/
+*~
