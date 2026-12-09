@@ -6,10 +6,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
-from asm_patcher import InstructionPatchDialog
-from project_db import PatchEntry
-from static_engine import StaticAnalyzer
-from ui_panels import MemoryPatchDialog
+from static_engine import HexInspector, InstructionPatchDialog, PatchEntry, StaticAnalyzer
+from ui.panels import MemoryPatchDialog, WatchpointDialog
 
 
 class PatchMixin:
@@ -420,7 +418,7 @@ class PatchMixin:
         src = Path(self.binary_path)
         default_name = f"{src.stem}_patched{src.suffix}"
         out_path = filedialog.asksaveasfilename(
-            title="Esporta eseguibile ELF patchato",
+            title="Esporta eseguibile patchato (ELF / PE)",
             initialdir=str(src.parent),
             initialfile=default_name,
             parent=self.root,
@@ -519,6 +517,8 @@ class PatchMixin:
         self._render_process_map(preserve_pos=True)
         if live_ram:
             self.refresh_all()
+        else:
+            self._render_offline_hex_dump()
 
     def _apply_instruction_patch(self, addr_hex: str, raw_bytes: list[int], label: str, persist: bool = False):
         live_ram = bool(self.gdb.alive and self.program_running)
@@ -560,15 +560,155 @@ class PatchMixin:
             for p in self.project_db.patches
         ]
 
+    def _set_dump_source_badge(self, is_live: bool):
+        if not hasattr(self, "lbl_dump_source"):
+            return
+        p = self.palette
+        if is_live:
+            self.lbl_dump_source.config(
+                text=self.tr.t("hex_src_live"),
+                bg=p["orange_soft"],
+                fg=p["orange_fg"],
+                highlightbackground=p["orange"],
+            )
+        else:
+            self.lbl_dump_source.config(
+                text=self.tr.t("hex_src_offline"),
+                bg=p["accent_soft"],
+                fg=p["accent_fg"],
+                highlightbackground=p["accent"],
+            )
+
+    def _render_offline_hex_dump(self, start_vaddr: int | None = None):
+        if not self.addr_mapper.raw_elf:
+            self.dump_text.config(state="normal")
+            self.dump_text.delete("1.0", "end")
+            self.dump_text.insert("1.0", "(Apri un binario ELF per ispezionare e modificare i byte offline)")
+            self.dump_text.config(state="disabled")
+            self._set_dump_source_badge(False)
+            return
+
+        expr = self.dump_addr_var.get().strip()
+        target_va = start_vaddr
+        if target_va is None:
+            target_va = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, expr)
+        if target_va is None:
+            target_va = self._last_offline_dump_addr
+        if target_va is None:
+            for sec_name in (".rodata", ".data", ".text"):
+                target_va = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, sec_name)
+                if target_va is not None:
+                    break
+        if target_va is None:
+            target_va = self.addr_mapper.entry_static or self.addr_mapper.min_vaddr
+
+        self._last_offline_dump_addr = target_va
+        actual_va, raw_b, patched_offs = HexInspector.read_effective_bytes(
+            self.addr_mapper,
+            self.project_db,
+            target_va,
+            length=256,
+            ram_patches=self.ram_only_patches,
+        )
+        dump_txt, hl_spans = HexInspector.format_hexdump_bytes(actual_va, raw_b, patched_offs)
+
+        self.dump_text.config(state="normal")
+        self.dump_text.delete("1.0", "end")
+        self.dump_text.insert("1.0", dump_txt)
+        self.dump_text.tag_remove("hex_patched", "1.0", "end")
+        p = self.palette
+        self.dump_text.tag_configure("hex_patched", background=p["patch_bg"], foreground=p["patch_fg"])
+        for ln, c0, c1 in hl_spans:
+            self.dump_text.tag_add("hex_patched", f"{ln}.{c0}", f"{ln}.{c1}")
+        self.dump_text.config(state="disabled")
+        self._set_dump_source_badge(False)
+
+    def _inspect_hex_dump(self, expr: str | None = None):
+        if expr is not None:
+            self.dump_addr_var.set(expr)
+        cur = self.dump_addr_var.get().strip()
+        live_ram = bool(self.gdb.alive and self.program_running)
+
+        if cur.startswith("$"):
+            if live_ram:
+                self.refresh_all()
+            else:
+                self._render_offline_hex_dump()
+                self.status_var.set("GDB inattivo: i registri ($rsp/$rip) richiedono il processo avviato; mostrato ELF offline.")
+            return
+
+        resolved_st = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, cur)
+        if live_ram:
+            if resolved_st is not None:
+                rt_hex = hex(self.addr_mapper.static_to_runtime(resolved_st))
+                self.dump_addr_var.set(rt_hex)
+            self.refresh_all()
+        else:
+            if resolved_st is not None:
+                self.dump_addr_var.set(hex(resolved_st))
+                self._render_offline_hex_dump(resolved_st)
+            else:
+                self._render_offline_hex_dump()
+
+    def _page_hex_dump(self, delta: int):
+        cur = self.dump_addr_var.get().strip()
+        live_ram = bool(self.gdb.alive and self.program_running)
+        if live_ram and cur.startswith("$"):
+            base_expr = cur
+            sign = "+" if delta >= 0 else "-"
+            self.dump_addr_var.set(f"({base_expr}){sign}{abs(delta)}")
+            self.refresh_all()
+            return
+
+        parsed = self.addr_mapper.parse_address(cur)
+        if parsed is None:
+            parsed = self._last_offline_dump_addr
+        if parsed is None:
+            parsed = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, cur)
+        if parsed is None:
+            return
+        nxt = max(0, parsed + delta)
+        self.dump_addr_var.set(hex(nxt))
+        if live_ram:
+            self.refresh_all()
+        else:
+            self._render_offline_hex_dump(nxt)
+
+    def _search_hex_pattern(self):
+        q = self.hex_search_var.get().strip()
+        if not q:
+            return
+        if not self.addr_mapper.raw_elf:
+            messagebox.showwarning("Nessun binario", "Carica prima un binario ELF.", parent=self.root)
+            return
+
+        if q != self._hex_search_query or not self._hex_search_hits:
+            self._hex_search_hits = HexInspector.search_bytes(self.addr_mapper, self.project_db, q, mode="auto")
+            self._hex_search_query = q
+            self._hex_search_idx = -1
+
+        if not self._hex_search_hits:
+            self.status_var.set(f"Nessun match Hex/ASCII trovato per '{q}'.")
+            return
+
+        self._hex_search_idx = (self._hex_search_idx + 1) % len(self._hex_search_hits)
+        st_va, sec_name, prev_hex = self._hex_search_hits[self._hex_search_idx]
+        self._inspect_hex_dump(hex(st_va))
+        self.status_var.set(
+            f"Match Hex/AOB {self._hex_search_idx + 1}/{len(self._hex_search_hits)}: {hex(st_va)} [{sec_name}] ({prev_hex})"
+        )
+
     def _on_dump_selection_changed(self, e):
         click_pos = self.dump_text.index(f"@{e.x},{e.y}")
-        addr_hex, _ = self._parse_dump_selection(click_pos)
+        addr_hex, sel_bytes = self._parse_dump_selection(click_pos)
+        self.dump_inspector_var.set(HexInspector.decode_data_inspector(sel_bytes))
         self._highlight_addr_in_code_views(addr_hex, jump_to_map=False)
 
     def _on_dump_right_click(self, e):
         click_pos = self.dump_text.index(f"@{e.x},{e.y}")
         addr_hex, sel_bytes = self._parse_dump_selection(click_pos)
         self._pending_dump_patch = (addr_hex or self.dump_addr_var.get().strip() or "$rsp", sel_bytes)
+        self.dump_inspector_var.set(HexInspector.decode_data_inspector(sel_bytes))
         self._highlight_addr_in_code_views(addr_hex, jump_to_map=False)
         self.dump_menu.tk_popup(e.x_root, e.y_root)
 
@@ -577,7 +717,21 @@ class PatchMixin:
         self._highlight_addr_in_code_views(addr_hex, jump_to_map=True)
 
     def _ctx_edit_dump_cells(self):
-        if not self.gdb.alive or not self.program_running:
+        live_ram = bool(self.gdb.alive and self.program_running)
+        if not live_ram and not self.addr_mapper.raw_elf:
+            messagebox.showwarning("Nessun binario", "Carica prima un binario ELF per modificare i byte.", parent=self.root)
             return
         addr_expr, sel_bytes = self._pending_dump_patch
-        MemoryPatchDialog(self.root, addr_expr, sel_bytes, self._apply_memory_patch)
+        MemoryPatchDialog(
+            self.root,
+            addr_expr,
+            sel_bytes,
+            self._apply_memory_patch,
+            default_persist=(not live_ram),
+            live_ram_available=live_ram,
+        )
+
+    def _ctx_watchpoint_from_dump(self):
+        addr_expr, sel_bytes = self._pending_dump_patch
+        if hasattr(self, "_open_watchpoint_dialog"):
+            self._open_watchpoint_dialog(addr_expr, suggested_size=len(sel_bytes) if len(sel_bytes) in (1, 2, 4, 8) else 4)

@@ -1,4 +1,5 @@
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -14,10 +15,17 @@ import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.decompiler.component.DecompilerUtils;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.block.BasicBlockModel;
+import ghidra.program.model.block.CodeBlock;
+import ghidra.program.model.block.CodeBlockIterator;
+import ghidra.program.model.block.CodeBlockReference;
+import ghidra.program.model.block.CodeBlockReferenceIterator;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
+import ghidra.program.model.symbol.FlowType;
 import java.io.FileWriter;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -51,6 +59,7 @@ public class ExportDecomp extends GhidraScript {
 
         DecompInterface decomp = new DecompInterface();
         decomp.openProgram(currentProgram);
+        BasicBlockModel bbm = new BasicBlockModel(currentProgram);
 
         long imgBase = currentProgram.getImageBase().getOffset();
         FunctionIterator funcs = currentProgram.getFunctionManager().getFunctions(true);
@@ -76,7 +85,68 @@ public class ExportDecomp extends GhidraScript {
                 pw.print("  {\"name\": \"" + esc(f.getName()) + "\", ");
                 pw.print("\"rel_start\": \"0x" + Long.toHexString(startOff) + "\", ");
                 pw.print("\"rel_end\": \"0x" + Long.toHexString(endOff) + "\", ");
-                pw.print("\"lines\": [");
+                pw.print("\"blocks\": [");
+
+                try {
+                    CodeBlockIterator cbi = bbm.getCodeBlocksContaining(f.getBody(), monitor);
+                    boolean firstBlk = true;
+                    while (cbi.hasNext() && !monitor.isCancelled()) {
+                        CodeBlock cb = cbi.next();
+                        Address minA = cb.getFirstStartAddress() != null ? cb.getFirstStartAddress() : cb.getMinAddress();
+                        Address maxA = cb.getMaxAddress();
+                        if (minA == null || maxA == null || !f.getBody().contains(minA)) {
+                            continue;
+                        }
+                        long bStart = toRel(minA.getOffset(), imgBase, isPie);
+                        long bEnd = toRel(maxA.getOffset(), imgBase, isPie);
+
+                        List<CodeBlockReference> intraRefs = new ArrayList<>();
+                        boolean hasCond = false;
+                        CodeBlockReferenceIterator dsts = cb.getDestinations(monitor);
+                        while (dsts.hasNext()) {
+                            CodeBlockReference ref = dsts.next();
+                            FlowType ft = ref.getFlowType();
+                            if (ft != null && ft.isCall()) continue;
+                            Address dstA = ref.getDestinationAddress();
+                            if (dstA == null || !f.getBody().contains(dstA)) continue;
+                            if (ft != null && ft.isConditional()) {
+                                hasCond = true;
+                            }
+                            intraRefs.add(ref);
+                        }
+
+                        if (!firstBlk) pw.print(", ");
+                        firstBlk = false;
+                        pw.print("{\"start\": \"0x" + Long.toHexString(bStart) + "\", ");
+                        pw.print("\"end\": \"0x" + Long.toHexString(bEnd) + "\", ");
+                        pw.print("\"succs\": [");
+
+                        Set<String> seenSuccs = new LinkedHashSet<>();
+                        boolean firstSucc = true;
+                        for (CodeBlockReference ref : intraRefs) {
+                            long dstRel = toRel(ref.getDestinationAddress().getOffset(), imgBase, isPie);
+                            FlowType ft = ref.getFlowType();
+                            String kind = "jmp";
+                            if (ft != null && ft.isConditional()) {
+                                kind = "true";
+                            } else if (ft != null && ft.isFallthrough()) {
+                                kind = hasCond ? "false" : "jmp";
+                            }
+                            String toHex = "0x" + Long.toHexString(dstRel);
+                            String dedupKey = toHex + ":" + kind;
+                            if (!seenSuccs.add(dedupKey)) continue;
+
+                            if (!firstSucc) pw.print(", ");
+                            firstSucc = false;
+                            pw.print("{\"to\": \"" + toHex + "\", \"kind\": \"" + kind + "\"}");
+                        }
+                        pw.print("]}");
+                    }
+                } catch (Exception e) {
+                    // Fallback silenzioso a CFG statico nativo se BasicBlockModel fallisce su questa funzione
+                }
+
+                pw.print("], \"lines\": [");
 
                 boolean wroteLines = false;
                 try {
@@ -132,7 +202,68 @@ public class ExportDecomp extends GhidraScript {
 
 
 class GhidraDecompiler:
-    """Interfaccia headless verso Ghidra per decompilare tutte le funzioni con mappa indirizzi."""
+    """Interfaccia headless verso Ghidra per estrarre C decompilato + BasicBlockModel CFG con cache SHA-256."""
+
+    CACHE_SCHEMA = 2
+
+    @staticmethod
+    def compute_binary_sha256(binary_path: str) -> str:
+        h = hashlib.sha256()
+        with open(binary_path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                h.update(chunk)
+        return h.hexdigest()
+
+    @classmethod
+    def cache_path_for_binary(cls, binary_path: str, cache_dir: str | Path) -> tuple[Path, str]:
+        sha = cls.compute_binary_sha256(binary_path)
+        return Path(cache_dir) / f"ghidra_cache_{sha[:16]}.json", sha
+
+    @classmethod
+    def load_cached(cls, binary_path: str, cache_dir: str | Path | None) -> list[dict] | None:
+        if not cache_dir or not binary_path or not os.path.isfile(binary_path):
+            return None
+        try:
+            cpath, sha = cls.cache_path_for_binary(binary_path, cache_dir)
+            if not cpath.is_file():
+                return None
+            with open(cpath, "r", encoding="utf-8") as f:
+                obj = json.load(f)
+            if (
+                isinstance(obj, dict)
+                and obj.get("schema") == cls.CACHE_SCHEMA
+                and obj.get("sha256") == sha
+                and isinstance(obj.get("functions"), list)
+            ):
+                return obj["functions"]
+        except (OSError, ValueError, TypeError):
+            return None
+        return None
+
+    @classmethod
+    def save_cache(cls, binary_path: str, cache_dir: str | Path | None, functions: list[dict]) -> Path | None:
+        if not cache_dir or not binary_path or not os.path.isfile(binary_path):
+            return None
+        try:
+            cdir = Path(cache_dir)
+            cdir.mkdir(parents=True, exist_ok=True)
+            cpath, sha = cls.cache_path_for_binary(binary_path, cdir)
+            tmp_path = cpath.with_suffix(".json.tmp")
+            payload = {
+                "schema": cls.CACHE_SCHEMA,
+                "sha256": sha,
+                "binary_name": os.path.basename(binary_path),
+                "functions": functions,
+            }
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False)
+            os.replace(tmp_path, cpath)
+            return cpath
+        except OSError:
+            return None
 
     @staticmethod
     def find_analyze_headless(custom_dir: str | None = None) -> str | None:
@@ -171,9 +302,17 @@ class GhidraDecompiler:
         headless_bin: str,
         is_pie: bool = False,
         timeout: int = 120,
+        cache_dir: str | Path | None = None,
+        force_refresh: bool = False,
     ) -> tuple[bool, list[dict] | str]:
-        if Path(headless_bin).name != "analyzeHeadless":
-            return False, f"File non valido: serve 'support/analyzeHeadless', non '{Path(headless_bin).name}'."
+        if cache_dir and not force_refresh:
+            cached = cls.load_cached(binary_path, cache_dir)
+            if cached is not None:
+                return True, cached
+
+        if not headless_bin or Path(headless_bin).name != "analyzeHeadless":
+            bad_name = Path(headless_bin).name if headless_bin else "(vuoto)"
+            return False, f"File non valido: serve 'support/analyzeHeadless', non '{bad_name}'."
 
         tmp_dir = tempfile.mkdtemp(prefix="ghidra_wb_")
         try:
@@ -208,6 +347,9 @@ class GhidraDecompiler:
 
             with open(out_json, "r", encoding="utf-8") as f:
                 data = json.load(f)
+
+            if cache_dir and isinstance(data, list):
+                cls.save_cache(binary_path, cache_dir, data)
 
             return True, data
         except subprocess.TimeoutExpired:

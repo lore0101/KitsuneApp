@@ -5,15 +5,14 @@ import struct
 import threading
 import time
 from pathlib import Path
+import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
-from addr_mapper import AddressMapper
-from project_db import SmartRenameDialog
-from static_engine import StaticAnalyzer
-from theme import highlight_asm_line
+from other_tools import ProtonRunner
+from static_engine import AddressMapper, SmartRenameDialog, StaticAnalyzer, XrefEngine
+from ui.panels import format_hexdump_from_gdb
+from ui.theme import highlight_asm_line
 from ui.virtual_disasm import DisasmRow
-from ui_panels import format_hexdump_from_gdb
-from xref_engine import XrefEngine
 
 
 class GdbMixin:
@@ -21,13 +20,22 @@ class GdbMixin:
         if self.loading_binary:
             return
         init_dir = self.config.get("last_binary_dir") or str(Path.home())
-        path = filedialog.askopenfilename(title="Seleziona eseguibile ELF", initialdir=init_dir)
+        path = filedialog.askopenfilename(
+            title="Seleziona eseguibile Linux ELF o Windows PE (.exe / .dll)",
+            initialdir=init_dir,
+            filetypes=[
+                ("Tutti i binari (ELF / PE .exe / .dll)", "*"),
+                ("Windows PE (*.exe, *.dll)", "*.exe *.dll *.EXE *.DLL"),
+                ("Linux ELF", "*"),
+            ],
+        )
         if path:
             self.config.set("last_binary_dir", str(Path(path).parent))
             self._start_async_load(path)
 
     @staticmethod
     def _validate_elf_file(path: str) -> tuple[bool, str]:
+        """Valida eseguibili Linux ELF (x86/x86-64) e Windows PE32/PE32+ (.exe/.dll x86/x86-64)."""
         p = Path(path)
         if not p.exists():
             return False, f"Il file non esiste:\n{path}"
@@ -38,20 +46,40 @@ class GdbMixin:
         try:
             sz = p.stat().st_size
             if sz < 52:
-                return False, f"File troppo piccolo ({sz} byte): non è un eseguibile ELF valido."
+                return False, f"File troppo piccolo ({sz} byte): non è un binario ELF o PE valido."
             with open(p, "rb") as f:
-                hdr = f.read(20)
+                hdr = f.read(64)
         except OSError as exc:
             return False, f"Impossibile leggere il file:\n{exc}"
 
-        if hdr[:4] != b"\x7fELF":
-            return False, "Firma magica '\\x7fELF' assente: seleziona un eseguibile o libreria ELF Linux."
-        ei_data = hdr[5]
-        endian = "<" if ei_data == 1 else ">"
-        e_machine = struct.unpack_from(f"{endian}H", hdr, 18)[0]
-        if e_machine not in (62, 3):  # 62 = EM_X86_64, 3 = EM_386
-            return False, f"Architettura ELF non x86/x86-64 (e_machine={e_machine}). Kitsune supporta binari Linux x86-64."
-        return True, "OK"
+        if hdr[:4] == b"\x7fELF":
+            ei_data = hdr[5]
+            endian = "<" if ei_data == 1 else ">"
+            e_machine = struct.unpack_from(f"{endian}H", hdr, 18)[0]
+            if e_machine not in (62, 3):  # 62 = EM_X86_64, 3 = EM_386
+                return False, f"Architettura ELF non x86/x86-64 (e_machine={e_machine})."
+            return True, "OK"
+
+        if hdr[:2] == b"MZ" and sz >= 64:
+            e_lfanew = struct.unpack_from("<I", hdr, 0x3C)[0]
+            if e_lfanew + 24 > sz:
+                return False, "Header DOS/PE troncato o non valido."
+            try:
+                with open(p, "rb") as f:
+                    f.seek(e_lfanew)
+                    pe_hdr = f.read(24)
+            except OSError as exc:
+                return False, f"Impossibile leggere header PE:\n{exc}"
+            if len(pe_hdr) < 24 or pe_hdr[:4] != b"PE\x00\x00":
+                return False, "Firma 'PE\\0\\0' assente: non è un eseguibile Windows PE valido."
+            machine = struct.unpack_from("<H", pe_hdr, 4)[0]
+            if machine not in (0x8664, 0x014C):  # AMD64 / I386
+                return False, f"Architettura PE non x86/x86-64 (Machine=0x{machine:x})."
+            return True, "OK"
+
+        return False, "Formato non riconosciuto: seleziona un binario Linux ELF (\\x7fELF) o Windows PE (.exe / .dll)."
+
+    _validate_binary_file = _validate_elf_file
 
     def _start_async_load(self, path: str):
         ok_elf, err_elf = self._validate_elf_file(path)
@@ -179,6 +207,12 @@ class GdbMixin:
         self.active_c_func = None
         self._populate_c_func_tree()
         self._set_c_placeholder()
+        if hasattr(self, "cfg_view"):
+            self.cfg_view.clear()
+        if hasattr(self, "_clear_var_access_tab"):
+            self._clear_var_access_tab()
+        if hasattr(self, "_clear_state_snapshot"):
+            self._clear_state_snapshot()
 
         self.all_strings_cache = result["strings"]
         self._render_strings_table()
@@ -190,8 +224,11 @@ class GdbMixin:
         self.prog_io_text.insert("1.0", f"--- Terminale dedicato per {self.binary_name} ---\n")
         self.prog_io_text.config(state="disabled")
 
-        pie_lbl = "PIE" if self.is_pie else "No-PIE"
-        self.entry_var.set(f"📦 {self.binary_name}  •  {pie_lbl}")
+        if self.addr_mapper.binary_format == "pe":
+            fmt_lbl = "PE32+ Win64" if self.addr_mapper.is_64bit else "PE32 Win32"
+        else:
+            fmt_lbl = "PIE" if self.is_pie else "No-PIE"
+        self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}")
         self._show_welcome_state(False)
 
         # Mostra immediatamente il programma completo nella Vista Statica
@@ -202,13 +239,54 @@ class GdbMixin:
             if jump_target:
                 self.disasm_view.jump_to_address(jump_target, select=True, push_history=False)
 
-        ok_g, msg_g = self.gdb.start_session(path)
-        if not ok_g:
-            pie_lbl = "PIE" if self.is_pie else "No-PIE"
-            self.entry_var.set(f"📦 {self.binary_name}  •  {pie_lbl}  •  Offline")
-            self._log_gdb(f"[STATICO] GDB non disponibile ({msg_g}). Vista statica pronta.\n", "err")
-            self._refresh_control_states()
-            return
+        # Popola subito l'Hex Editor offline e la tabella Breakpoint/Watchpoint pendenti
+        self._last_offline_dump_addr = None
+        if hasattr(self, "_render_offline_hex_dump"):
+            self._render_offline_hex_dump()
+        self._render_offline_bp_watchpoints()
+        if hasattr(self, "_refresh_unpacker_report"):
+            self._refresh_unpacker_report()
+
+        # Se esiste già una cache SHA-256 di Ghidra per questo binario, la carica istantaneamente (< 2 ms)
+        loaded_ghidra_cache = self._try_autoload_ghidra_cache(path)
+        if getattr(self, "studio_subview", "disasm") == "cfg":
+            self._refresh_cfg_view(preserve_camera=False)
+
+        if self.addr_mapper.binary_format == "pe":
+            is_dll = bool(self.addr_mapper.pe_info.get("is_dll"))
+            proton_rt = ProtonRunner.find_runtime(self.config.get("proton_path"))
+            if is_dll or proton_rt is None:
+                reason = (
+                    "DLL Windows (analisi statica/CFG/Hex/Ghidra pronta)"
+                    if is_dll
+                    else "Proton/Wine non rilevato — imposta il percorso in '⚙ Impostazioni' per il debug live"
+                )
+                self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  Statico")
+                self._log_gdb(f"[WINDOWS PE] {reason}.\n", "sys")
+                self._refresh_control_states()
+                return
+            self.status_var.set(f"Avvio {self.binary_name} sotto {proton_rt.name} (primo avvio prefix può richiedere qualche secondo)...")
+            self.root.update_idletasks()
+            ok_g, msg_g = self.gdb.start_proton_session(
+                path,
+                proton_rt,
+                self.config.conf_dir / "proton_pfx",
+                is_64bit=self.addr_mapper.is_64bit,
+                args=self.args_var.get().strip(),
+            )
+            if not ok_g:
+                self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  Statico")
+                self._log_gdb(f"[PROTON] {msg_g} — Modalità statica PE pronta.\n", "err")
+                self._refresh_control_states()
+                return
+            self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  {proton_rt.name}")
+        else:
+            ok_g, msg_g = self.gdb.start_session(path)
+            if not ok_g:
+                self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  Offline")
+                self._log_gdb(f"[STATICO] GDB non disponibile ({msg_g}). Vista statica pronta.\n", "err")
+                self._refresh_control_states()
+                return
 
         n_insns = len(self.static_prog.insns_by_addr) if self.static_prog else 0
         n_funcs = len(self.static_prog.sorted_functions) if self.static_prog else 0
@@ -217,12 +295,68 @@ class GdbMixin:
             "sys",
         )
         self.status_var.set(f"Avvio processo {self.binary_name} in GDB...")
-        self._init_to_entry_point()
+        self._init_to_entry_point(already_started=(self.addr_mapper.binary_format == "pe"))
 
-        if self.config.get("auto_decompile", False) and self.ghidra_headless_path:
+        if not loaded_ghidra_cache and self.config.get("auto_decompile", False) and self.ghidra_headless_path:
             self._start_ghidra_decompile()
 
-    def _init_to_entry_point(self):
+    def _init_to_entry_point(self, already_started: bool = False):
+        if self.inferior_busy and self.gdb.alive:
+            self.gdb.interrupt()
+        self.inferior_busy = False
+        # Sanifica argomenti CLI contro caratteri di controllo o newline che romperebbero lo stream GDB
+        raw_args = self.args_var.get()
+        args = re.sub(r"[\r\n\x00]", " ", raw_args).strip()
+
+        if self.addr_mapper.binary_format == "pe":
+            if not self.binary_path:
+                return
+            if not already_started or not self.gdb.alive or not self.gdb.is_remote_proton:
+                proton_rt = ProtonRunner.find_runtime(self.config.get("proton_path"))
+                if proton_rt is None:
+                    messagebox.showinfo(
+                        "Proton / Wine non configurato",
+                        "Per eseguire e debuggare file Windows (.exe) su Linux, installa Steam Proton o Wine "
+                        "oppure imposta il percorso in '⚙ Impostazioni → Proton / Wine'.\n\n"
+                        "L'analisi statica (Disassembly, CFG, Ghidra, Hex Editor, Patching ed Export .exe) "
+                        "è comunque già attiva!",
+                        parent=self.root,
+                    )
+                    return
+                self.status_var.set(f"Avvio {self.binary_name} sotto {proton_rt.name}...")
+                self.root.update_idletasks()
+                ok_g, msg_g = self.gdb.start_proton_session(
+                    self.binary_path,
+                    proton_rt,
+                    self.config.conf_dir / "proton_pfx",
+                    is_64bit=self.addr_mapper.is_64bit,
+                    args=args,
+                )
+                if not ok_g:
+                    messagebox.showerror("Errore Proton / Wine", msg_g, parent=self.root)
+                    return
+                self._log_gdb(f"[PROTON] {msg_g}\n", "sys")
+
+            self.ram_only_patches.clear()
+            self.last_termination_signal = ""
+            self._last_paused_signal = ""
+            self.fetching_proc_map = False
+            self.capture_mode = None
+            self.current_section = None
+            pc_reg = "$rip" if self.addr_mapper.is_64bit else "$eip"
+
+            # Legge subito lo stato iniziale mentre winedbg --gdb --no-start tiene il processo fermo,
+            # evitando race/desync prima di arrivare all'Entry Point reale del .exe
+            init_cmds: list[str] = [
+                f"echo {self.M_INIT_FILES}\\n", "info files",
+                f"echo {self.M_INIT_MAP}\\n", "info sharedlibrary",
+                f"echo {self.M_INIT_RIP}\\n", f"p/x {pc_reg}",
+                f"echo {self.M_INIT_END}\\n",
+            ]
+            for c in init_cmds:
+                self.gdb.send_raw(c)
+            return
+
         if not self.gdb.alive:
             if not self.binary_path:
                 return
@@ -232,9 +366,6 @@ class GdbMixin:
                 return
             self._log_gdb(f"[SISTEMA] {msg_g}\n", "sys")
 
-        # Sanifica argomenti CLI contro caratteri di controllo o newline che romperebbero lo stream GDB
-        raw_args = self.args_var.get()
-        args = re.sub(r"[\r\n\x00]", " ", raw_args).strip()
         self.ram_only_patches.clear()
         self.last_termination_signal = ""
         self._last_paused_signal = ""
@@ -284,7 +415,35 @@ class GdbMixin:
             if m_s:
                 self.exec_sections.append((int(m_s.group(1), 16), int(m_s.group(2), 16), m_s.group(3)))
 
-        if self.is_pie and rt_entry is not None and self.static_entry_int is not None and rt_entry >= self.static_entry_int:
+        if self.addr_mapper.binary_format == "pe":
+            # Rileva eventuale rilocazione ASLR del .exe su Wine/Windows da info sharedlibrary
+            bname_low = (self.binary_name or "").lower()
+            pe_rt_base = None
+            for l in self.init_buf["map"]:
+                if bname_low and bname_low in l.lower():
+                    m_b = re.search(r"(0x[0-9a-fA-F]+)", l)
+                    if m_b:
+                        cand = int(m_b.group(1), 16) & ~0xFFF
+                        if cand > 0:
+                            pe_rt_base = cand
+                            break
+            if pe_rt_base is not None and self.addr_mapper.image_base:
+                self.pie_base = pe_rt_base - self.addr_mapper.image_base
+                self.addr_mapper.set_pie_base(self.pie_base)
+            # Su Wine target remote, info files / info proc mappings possono essere vuoti: usa direttamente le sezioni PE reali!
+            if not self.exec_sections:
+                self.exec_sections = [
+                    (
+                        self.addr_mapper.static_to_runtime(s.vaddr),
+                        self.addr_mapper.static_to_runtime(s.end_vaddr),
+                        s.name,
+                    )
+                    for s in self.addr_mapper.sections
+                    if s.is_exec and s.size > 0
+                ]
+            if rt_entry is None and self.static_entry_int is not None:
+                rt_entry = self.addr_mapper.static_to_runtime(self.static_entry_int)
+        elif self.is_pie and rt_entry is not None and self.static_entry_int is not None and rt_entry >= self.static_entry_int:
             self.pie_base = rt_entry - self.static_entry_int
         else:
             self.pie_base = 0
@@ -301,7 +460,10 @@ class GdbMixin:
             rt_entry = self.addr_mapper.static_to_runtime(self.static_entry_int)
 
         self.runtime_entry_int = rt_entry
-        pie_lbl = "PIE" if self.is_pie else "No-PIE"
+        if self.addr_mapper.binary_format == "pe":
+            pie_lbl = "PE32+ Win64 (Wine)" if self.addr_mapper.is_64bit else "PE32 Win32 (Wine)"
+        else:
+            pie_lbl = "PIE" if self.is_pie else "No-PIE"
         ep_txt = hex(rt_entry) if rt_entry else "N/D"
         self.entry_var.set(f"📦 {self.binary_name}  •  {pie_lbl}  •  Entry {ep_txt}")
 
@@ -316,11 +478,17 @@ class GdbMixin:
                 break
 
         if rt_entry is not None and cur_rip is not None and cur_rip != rt_entry:
-            self.gdb.send_raw(f"tbreak *{hex(rt_entry)}")
+            # Su Windows PE/Proton usa thbreak (hardware breakpoint temporaneo): funziona anche prima
+            # che il loader di Wine/Proton completi la protezione delle pagine del .exe!
+            if self.addr_mapper.binary_format == "pe":
+                self.gdb.send_raw(f"thbreak *{hex(rt_entry)}")
+            else:
+                self.gdb.send_raw(f"tbreak *{hex(rt_entry)}")
             self.gdb.send_raw("continue")
 
-        # Applica tutti i breakpoint statici/pendenti tradotti con pie_base corrente
+        # Applica tutti i breakpoint e watchpoint statici/pendenti tradotti con pie_base corrente
         self._apply_pending_breakpoints_to_gdb()
+        self._apply_pending_watchpoints_to_gdb()
         self._reapply_persistent_patches()
         self._render_saves_table()
 
@@ -474,7 +642,7 @@ class GdbMixin:
                 rows.append(
                     DisasmRow(
                         kind="instruction",
-                        body_text=f"{ins.addr_hex:<14} {fmt_code}",
+                        body_text=f"{ins.addr_hex:<9} {fmt_code}",
                         static_addr=ins.addr,
                         display_addr=ins.addr,
                         func_addr=fn.start_addr,
@@ -538,7 +706,7 @@ class GdbMixin:
                 rows.append(
                     DisasmRow(
                         kind="instruction",
-                        body_text=f"{item['addr']:<16} {fmt_code}",
+                        body_text=f"{item['addr']:<11} {fmt_code}",
                         static_addr=st_int,
                         display_addr=rt_int,
                         func_addr=cur_faddr,
@@ -578,7 +746,73 @@ class GdbMixin:
         for iid, dname, daddr, sz in entries:
             self.func_tree.insert("", "end", iid=iid, values=(dname, daddr, sz))
 
-        self.func_count_var.set(f"{len(entries)} {self.tr.t('unit_funcs')}")
+        # Sezione Dati & Variabili Globali (.data, .bss, puntatori a funzione) subito sotto le funzioni
+        data_entries: list[tuple[str, str, str, str, str]] = []
+        if self.static_prog and self.static_prog.sorted_data_symbols:
+            for ds in self.static_prog.sorted_data_symbols:
+                disp_name = self.project_db.display_data_name(ds.orig_name, ds.addr)
+                disp_addr = ds.addr_hex if is_static else hex(self.addr_mapper.static_to_runtime(ds.addr))
+                x_cnt = self.xref_engine.count_xrefs_to(ds.addr)
+                if (
+                    not flt
+                    or flt in disp_name.lower()
+                    or flt in ds.orig_name.lower()
+                    or flt in disp_addr.lower()
+                    or flt in ds.section.lower()
+                    or flt in ds.kind.lower()
+                ):
+                    icon = "⚡ " if ds.is_func_ptr else "📦 "
+                    tag = "data_ptr" if ds.is_func_ptr else "data_item"
+                    data_entries.append((f"DATA:{ds.addr_hex}", f"{icon}{disp_name}", disp_addr, str(x_cnt), tag))
+
+            if data_entries:
+                self.func_tree.insert(
+                    "",
+                    "end",
+                    iid="DATA_SECTION_HEADER",
+                    values=(f"━━ 📦 DATI & GLOBALI ({len(data_entries)}) ━━", "", ""),
+                    tags=("data_hdr",),
+                )
+                for iid, dname, daddr, sz, tag in data_entries:
+                    self.func_tree.insert("", "end", iid=iid, values=(dname, daddr, sz), tags=(tag,))
+
+        if data_entries:
+            self.func_count_var.set(f"{len(entries)} {self.tr.t('unit_funcs')} • {len(data_entries)} dati")
+        else:
+            self.func_count_var.set(f"{len(entries)} {self.tr.t('unit_funcs')}")
+
+    def _get_selected_sidebar_data(self) -> tuple[int | None, str | None]:
+        sel = self.func_tree.selection()
+        if sel and sel[0].startswith("DATA:"):
+            addr_hex = sel[0][5:]
+            try:
+                return int(addr_hex, 16), addr_hex
+            except ValueError:
+                pass
+        cached = getattr(self, "_ctx_sidebar_data_addr", None)
+        if cached is not None:
+            return cached, hex(cached)
+        return None, None
+
+    def _ensure_data_side_menu(self):
+        if not hasattr(self, "data_side_menu"):
+            self.data_side_menu = tk.Menu(self.root, tearoff=0)
+            self.data_side_menu.add_command(
+                label="📋 Dettagli & Contenuto Completo...",
+                command=self._ctx_inspect_sidebar_data,
+            )
+            self.data_side_menu.add_separator()
+            self.data_side_menu.add_command(label="🏷 Rinomina Dato / Puntatore [N]", command=self._ctx_rename_sidebar_data)
+            self.data_side_menu.add_command(label="🔎 Chi tocca questa variabile?", command=self._ctx_who_touches_sidebar_data)
+            self.data_side_menu.add_command(label="🔍 Trova Xrefs [X]", command=self._ctx_xrefs_sidebar_data)
+            self.data_side_menu.add_separator()
+            self.data_side_menu.add_command(label="👁 Aggiungi Watchpoint", command=self._ctx_watchpoint_sidebar_data)
+            self.data_side_menu.add_command(label="🔢 Apri in Hex Editor", command=self._ctx_dump_sidebar_data)
+
+    def _ctx_inspect_sidebar_data(self):
+        st_addr, _ = self._get_selected_sidebar_data()
+        if st_addr is not None:
+            self.open_data_inspector_dialog(st_addr)
 
     def _on_func_sidebar_select(self, _e):
         if getattr(self, "_syncing_sidebar", False):
@@ -586,30 +820,119 @@ class GdbMixin:
         sel = self.func_tree.selection()
         if not sel:
             return
-        addr_hex = sel[0]
-        self._jump_or_load_map_address(addr_hex)
+        iid = sel[0]
+        if iid == "DATA_SECTION_HEADER":
+            return
+        if iid.startswith("DATA:"):
+            try:
+                self._ctx_sidebar_data_addr = int(iid[5:], 16)
+            except ValueError:
+                self._ctx_sidebar_data_addr = None
+            st_int, addr_hex = self._get_selected_sidebar_data()
+            if st_int is not None and addr_hex:
+                ds = self.static_prog.data_symbols_by_addr.get(st_int) if self.static_prog else None
+                disp = self.project_db.display_data_name(ds.orig_name if ds else f"DAT_{st_int:x}", st_int)
+                self.status_var.set(f"Dato selezionato: {disp} @ {addr_hex}  (Doppio click o Tasto Destro → Dettagli / Hex Editor)")
+            return
+        self._ctx_sidebar_data_addr = None
+        self._jump_or_load_map_address(iid)
 
     def _on_func_sidebar_right_click(self, e):
         row = self.func_tree.identify_row(e.y)
-        if row:
-            self._syncing_sidebar = True
+        if not row or row == "DATA_SECTION_HEADER":
+            return
+        self._syncing_sidebar = True
+        try:
+            self.func_tree.selection_set(row)
+        finally:
+            self._syncing_sidebar = False
+        if row.startswith("DATA:"):
             try:
-                self.func_tree.selection_set(row)
-            finally:
-                self._syncing_sidebar = False
+                self._ctx_sidebar_data_addr = int(row[5:], 16)
+            except ValueError:
+                self._ctx_sidebar_data_addr = None
+            self._ensure_data_side_menu()
+            self.data_side_menu.tk_popup(e.x_root, e.y_root)
+        else:
+            self._ctx_sidebar_data_addr = None
             self.func_side_menu.tk_popup(e.x_root, e.y_root)
+
+    def _ctx_rename_sidebar_data(self):
+        st_addr, addr_hex = self._get_selected_sidebar_data()
+        if st_addr is None or not addr_hex:
+            return
+        ds = self.static_prog.data_symbols_by_addr.get(st_addr) if self.static_prog else None
+        orig = ds.orig_name if ds else f"DAT_{st_addr:x}"
+        cur_disp = self.project_db.display_data_name(orig, st_addr)
+        new_name = simpledialog.askstring(
+            "Rinomina Dato / Variabile Globale [N]",
+            f"Nuovo nome per '{cur_disp}' (originale: {orig} @ {addr_hex}):",
+            initialvalue=cur_disp,
+            parent=self.root,
+        )
+        if new_name is not None:
+            self.project_db.set_label(st_addr, new_name)
+            self._log_gdb(f"[SIMBOLI] Dato {orig} ({addr_hex}) -> {new_name or orig}\n", "sys")
+            self._refresh_views_after_rename()
+
+    def _ctx_who_touches_sidebar_data(self):
+        st_addr, addr_hex = self._get_selected_sidebar_data()
+        if st_addr is None or not addr_hex:
+            return
+        ds = self.static_prog.data_symbols_by_addr.get(st_addr) if self.static_prog else None
+        disp = self.project_db.display_data_name(ds.orig_name if ds else f"DAT_{st_addr:x}", st_addr)
+        rt_addr = self.addr_mapper.static_to_runtime(st_addr)
+        sz = (ds.size if (ds and ds.size in (1, 2, 4, 8)) else (8 if (ds and ds.is_func_ptr) else 4))
+        self._open_variable_access_dialog(
+            title_label=f"{disp} ({addr_hex})",
+            static_addr=st_addr,
+            runtime_expr=hex(rt_addr),
+            size_bytes=sz,
+        )
+
+    def _ctx_xrefs_sidebar_data(self):
+        st_addr, addr_hex = self._get_selected_sidebar_data()
+        if st_addr is None or not addr_hex:
+            return
+        ds = self.static_prog.data_symbols_by_addr.get(st_addr) if self.static_prog else None
+        orig = ds.orig_name if ds else None
+        disp = self.project_db.display_data_name(orig or f"DAT_{st_addr:x}", st_addr)
+        self._open_xrefs_window(f"{disp} ({addr_hex})", target_addr=addr_hex, target_name=orig)
+
+    def _ctx_watchpoint_sidebar_data(self):
+        st_addr, _ = self._get_selected_sidebar_data()
+        if st_addr is None:
+            return
+        ds = self.static_prog.data_symbols_by_addr.get(st_addr) if self.static_prog else None
+        rt_addr = self.addr_mapper.static_to_runtime(st_addr)
+        sz = 8 if (ds and ds.is_func_ptr) else 4
+        self._open_watchpoint_dialog(initial_expr=f"*{hex(rt_addr)}", suggested_size=sz)
+
+    def _ctx_dump_sidebar_data(self):
+        st_addr, _ = self._get_selected_sidebar_data()
+        if st_addr is None:
+            return
+        rt_addr = self.addr_mapper.static_to_runtime(st_addr)
+        target_hex = hex(rt_addr if self.gdb.alive else st_addr)
+        self._focus_hexdump_tab()
+        self._inspect_hex_dump(target_hex)
 
     def _get_selected_sidebar_func(self) -> tuple[str | None, str | None]:
         sel = self.func_tree.selection()
         if not sel:
             return None, None
         addr_hex = sel[0]
+        if addr_hex == "DATA_SECTION_HEADER" or addr_hex.startswith("DATA:"):
+            return None, None
         vals = self.func_tree.item(addr_hex, "values")
         disp_name = vals[0] if vals else None
         orig_name = self.symbols.resolve_original_func(disp_name) if disp_name else None
         return addr_hex, orig_name
 
     def _ctx_rename_sidebar_func(self):
+        if self._get_selected_sidebar_data()[0] is not None:
+            self._ctx_rename_sidebar_data()
+            return
         addr_hex, orig_name = self._get_selected_sidebar_func()
         if not addr_hex:
             return
@@ -640,6 +963,9 @@ class GdbMixin:
         self._jump_or_load_map_address(hex(rt_addr if rt_addr else (st_addr or 0)))
 
     def _ctx_xrefs_sidebar_func(self):
+        if self._get_selected_sidebar_data()[0] is not None:
+            self._ctx_xrefs_sidebar_data()
+            return
         addr_hex, orig_name = self._get_selected_sidebar_func()
         if not addr_hex:
             return
@@ -660,6 +986,15 @@ class GdbMixin:
         self.dump_addr_var.set(hex(rt_int))
         self._focus_hexdump_tab()
         self.refresh_all()
+
+    def _ctx_open_sidebar_func_cfg(self):
+        addr_hex, _ = self._get_selected_sidebar_func()
+        if not addr_hex:
+            return
+        st_addr, _ = self.addr_mapper.normalize_address(int(addr_hex, 16))
+        if st_addr is not None:
+            self._set_studio_subview("cfg")
+            self._refresh_cfg_view(func_addr=st_addr, preserve_camera=False, push_history=True)
 
     def _render_process_map(self, preserve_pos: bool = False):
         is_static = self.view_mode == "static"
@@ -695,6 +1030,8 @@ class GdbMixin:
         n_ins = len(self.disasm_view.display_addr_to_row)
         self.status_var.set(self.tr.t("msg_view_ready", mode=lbl_mode, count=n_ins))
         self._sync_rip_arrow()
+        if getattr(self, "studio_subview", "disasm") == "cfg":
+            self._refresh_cfg_view(preserve_camera=True)
 
     def _on_follow_rip_toggled(self):
         if self.follow_rip_var.get() and self.current_runtime_rip:
@@ -718,6 +1055,23 @@ class GdbMixin:
             active_bp_runtime=act_bp_rt_ints,
             pending_bp_static=self.pending_bp_static,
         )
+        if hasattr(self, "cfg_view") and self.cfg_view is not None:
+            # Se "Segui RIP" è attivo e $rip entra in una nuova funzione mentre siamo sul Grafo CFG, aprila automaticamente!
+            if (
+                self.follow_rip_var.get()
+                and rip_st_int is not None
+                and self.static_prog is not None
+                and getattr(self, "studio_subview", "disasm") == "cfg"
+            ):
+                rip_fn = self.static_prog.find_function_containing(rip_st_int)
+                if rip_fn is not None and self.cfg_view.current_func_addr != rip_fn.start_addr:
+                    self._refresh_cfg_view(func_addr=rip_fn.start_addr, preserve_camera=False, push_history=True)
+            self.cfg_view.update_execution_state(
+                rip_static=rip_st_int,
+                active_bp_static=self.active_bp_static,
+                pending_bp_static=self.pending_bp_static,
+                follow_rip=bool(self.follow_rip_var.get()),
+            )
 
         if self.current_runtime_rip and rip_rt_int is not None:
             if rip_st_int is not None and rip_st_int != rip_rt_int:
@@ -736,7 +1090,9 @@ class GdbMixin:
 
             if row_idx is not None:
                 row = self.disasm_view.rows[row_idx]
-                if self.follow_rip_var.get():
+                rip_changed = self.current_runtime_rip != getattr(self, "_last_synced_rip_val", None)
+                self._last_synced_rip_val = self.current_runtime_rip
+                if self.follow_rip_var.get() and rip_changed:
                     self.disasm_view.select_row_index(row_idx, scroll=True, center=True)
                 if self._last_paused_signal:
                     self.next_action_var.set(
@@ -821,6 +1177,18 @@ class GdbMixin:
         target_int = (st_addr if st_addr is not None else val) if self.view_mode == "static" else rt_addr
 
         row = self.disasm_view.jump_to_address(target_int, select=True, push_history=True)
+        if getattr(self, "studio_subview", "disasm") == "cfg" and st_addr is not None and self.static_prog:
+            fn = self.static_prog.find_function_containing(st_addr)
+            if fn is not None:
+                same_fn = (self.cfg_view.current_func_addr == fn.start_addr)
+                self._refresh_cfg_view(func_addr=fn.start_addr, preserve_camera=same_fn, push_history=not same_fn)
+                self.cfg_view.selected_insn_addr = st_addr
+                if self.cfg_view.current_cfg:
+                    blk = self.cfg_view.current_cfg.find_block_for_addr(st_addr)
+                    if blk is not None:
+                        self.cfg_view.selected_block_addr = blk.start_addr
+                        self.cfg_view.center_on_block(blk)
+                return
         if row is not None:
             return
 
@@ -844,10 +1212,12 @@ class GdbMixin:
         self.selected_item = item
 
         # Sincronizza la selezione nella sidebar funzioni senza causare jump ricorsivi
+        # (non sovrascrive mai la selezione se l'utente sta ispezionando i DATI & GLOBALI!)
         f_key = hex(row.func_addr) if (self.view_mode == "static" and row.func_addr is not None) else None
         if f_key and hasattr(self, "func_tree") and self.func_tree.exists(f_key):
             cur_sel = self.func_tree.selection()
-            if not cur_sel or cur_sel[0] != f_key:
+            is_data_sel = bool(cur_sel and (cur_sel[0].startswith("DATA:") or cur_sel[0] == "DATA_SECTION_HEADER"))
+            if not is_data_sel and (not cur_sel or cur_sel[0] != f_key):
                 self._syncing_sidebar = True
                 try:
                     self.func_tree.selection_set(f_key)
@@ -956,6 +1326,136 @@ class GdbMixin:
     def _ctx_go_rip(self):
         if self.current_runtime_rip:
             self._jump_or_load_map_address(self.current_runtime_rip)
+            if getattr(self, "studio_subview", "disasm") == "cfg" and hasattr(self, "cfg_view"):
+                self.cfg_view.center_on_rip()
+
+    # ------------------------------------------------------------------
+    # Integrazione Control Flow Graph (CFG) Interattivo + Ghidra
+    # ------------------------------------------------------------------
+    def _resolve_active_cfg_func_addr(self) -> int | None:
+        if not self.static_prog:
+            return None
+
+        # 1. Se una riga o un header funzione è attualmente selezionato, usa quella funzione
+        if self.selected_item:
+            fa = self.selected_item.get("func_addr")
+            if fa is not None and fa in self.static_prog.functions_by_addr:
+                return fa
+            sa = self.selected_item.get("static_addr")
+            if sa is not None:
+                fn = self.static_prog.find_function_containing(sa)
+                if fn is not None:
+                    return fn.start_addr
+
+        if self.selected_header:
+            ha = self.selected_header.get("static_addr")
+            if ha is not None:
+                fn = self.static_prog.find_function_containing(ha)
+                if fn is not None:
+                    return fn.start_addr
+
+        # 2. Se $rip è attivo dentro il binario, usa la funzione di $rip
+        if self.current_runtime_rip:
+            try:
+                rip_st = self.addr_mapper.runtime_to_static(int(self.current_runtime_rip, 16))
+                if rip_st is not None:
+                    fn = self.static_prog.find_function_containing(rip_st)
+                    if fn is not None:
+                        return fn.start_addr
+            except ValueError:
+                pass
+
+        # 3. Altrimenti funzione selezionata nella sidebar o 'main'
+        if hasattr(self, "func_tree"):
+            sel = self.func_tree.selection()
+            if sel:
+                try:
+                    st_a, _ = self.addr_mapper.normalize_address(int(sel[0], 16))
+                    if st_a is not None and st_a in self.static_prog.functions_by_addr:
+                        return st_a
+                except ValueError:
+                    pass
+
+        main_fn = next((f for f in self.static_prog.sorted_functions if f.orig_name == "main"), None)
+        if main_fn is not None:
+            return main_fn.start_addr
+        return self.static_prog.sorted_functions[0].start_addr if self.static_prog.sorted_functions else None
+
+    def _refresh_cfg_view(
+        self,
+        func_addr: int | None = None,
+        preserve_camera: bool = True,
+        push_history: bool = False,
+    ) -> None:
+        if not self.static_prog or not hasattr(self, "cfg_view") or self.cfg_view is None:
+            return
+        target_faddr = func_addr
+        if target_faddr is None:
+            target_faddr = self.cfg_view.current_func_addr or self._resolve_active_cfg_func_addr()
+        if target_faddr is None:
+            return
+
+        gfunc = self.find_ghidra_func_for_addr(target_faddr) if hasattr(self, "find_ghidra_func_for_addr") else None
+        ram_p = {
+            p.static_addr: (p.patch_bytes, p.label)
+            for p in self.ram_only_patches.values()
+            if p.enabled
+        }
+        self.cfg_view.load_function(
+            func_addr=target_faddr,
+            static_prog=self.static_prog,
+            project_db=self.project_db,
+            ghidra_func=gfunc,
+            pie_base=self.pie_base,
+            ram_patches=ram_p,
+            preserve_camera=preserve_camera,
+            push_history=push_history,
+        )
+        rip_st = None
+        if self.current_runtime_rip:
+            try:
+                rip_st = self.addr_mapper.runtime_to_static(int(self.current_runtime_rip, 16))
+            except ValueError:
+                rip_st = None
+        self.cfg_view.update_execution_state(
+            rip_static=rip_st,
+            active_bp_static=self.active_bp_static,
+            pending_bp_static=self.pending_bp_static,
+            follow_rip=False,
+        )
+
+    def _on_cfg_insn_selected(self, static_addr: int) -> None:
+        g_idx = self.disasm_view.static_addr_to_row.get(static_addr)
+        if g_idx is None:
+            rt_a = self.addr_mapper.static_to_runtime(static_addr)
+            g_idx = self.disasm_view.display_addr_to_row.get(rt_a)
+        if g_idx is not None:
+            self.disasm_view.select_row_index(g_idx, scroll=False)
+
+    def _on_cfg_insn_right_click(self, static_addr: int, event) -> None:
+        g_idx = self.disasm_view.static_addr_to_row.get(static_addr)
+        if g_idx is None:
+            rt_a = self.addr_mapper.static_to_runtime(static_addr)
+            g_idx = self.disasm_view.display_addr_to_row.get(rt_a)
+        if g_idx is not None and 0 <= g_idx < len(self.disasm_view.rows):
+            row = self.disasm_view.select_row_index(g_idx, scroll=False)
+            if row is not None:
+                self._on_disasm_row_right_click(row, event)
+
+    def _on_cfg_navigate_func(self, target_static_addr: int, push_history: bool = True) -> None:
+        if not self.static_prog:
+            return
+        fn = self.static_prog.find_function_containing(target_static_addr)
+        if fn is None:
+            return
+        self._refresh_cfg_view(func_addr=fn.start_addr, preserve_camera=False, push_history=push_history)
+        disp_target = fn.start_addr if self.view_mode == "static" else self.addr_mapper.static_to_runtime(fn.start_addr)
+        self.disasm_view.jump_to_address(disp_target, select=True, push_history=push_history)
+
+    def _on_cfg_jump_to_listing(self, static_addr: int) -> None:
+        self._set_studio_subview("disasm")
+        disp_target = static_addr if self.view_mode == "static" else self.addr_mapper.static_to_runtime(static_addr)
+        self.disasm_view.jump_to_address(disp_target, select=True, push_history=True)
 
     def _ctx_jump_other_view(self):
         addr = self._get_active_target_addr_str()
@@ -980,11 +1480,10 @@ class GdbMixin:
         addr = self._get_active_target_addr_str()
         if not addr:
             return
-        _, rt_addr = self.addr_mapper.normalize_address(int(addr, 16))
-        self.dump_addr_var.set(hex(rt_addr))
-        self._focus_hexdump_tab()
-        if self.gdb.alive and self.program_running:
-            self.refresh_all()
+        st_addr, rt_addr = self.addr_mapper.normalize_address(int(addr, 16))
+        live_ram = bool(self.gdb.alive and self.program_running)
+        target_hex = hex(rt_addr) if live_ram else hex(st_addr if st_addr is not None else rt_addr)
+        self._quick_inspect_dump(target_hex)
 
     def _ctx_run_here(self):
         addr = self._get_active_target_addr_str()
@@ -1018,6 +1517,152 @@ class GdbMixin:
                 "sys",
             )
 
+    def _apply_pending_watchpoints_to_gdb(self):
+        if not self.gdb.alive or not self.project_db.watchpoints:
+            return
+        armed = 0
+        for wp in self.project_db.watchpoints:
+            if not wp.enabled:
+                continue
+            cmd = wp.to_gdb_command(self.addr_mapper)
+            self.gdb.send_raw(cmd)
+            armed += 1
+        if armed:
+            self._log_gdb(
+                f"[WATCHPOINT SYNC] Armati {armed}/{len(self.project_db.watchpoints)} watchpoint in GDB (base PIE: {hex(self.pie_base)}).\n",
+                "sys",
+            )
+
+    def _open_watchpoint_dialog(self, initial_expr: str | None = None, suggested_size: int = 4):
+        if not self.binary_path:
+            messagebox.showwarning("Nessun binario", "Carica prima un binario ELF.", parent=self.root)
+            return
+        from ui.panels import WatchpointDialog
+
+        expr = (initial_expr or "").strip()
+        if not expr:
+            expr = self._get_active_target_addr_str() or self.dump_addr_var.get().strip() or ""
+        live_ram = bool(self.gdb.alive and self.program_running)
+        dlg = WatchpointDialog(
+            self.root,
+            initial_expr=expr,
+            on_create=self._create_watchpoint,
+            live_ram_available=live_ram,
+        )
+        if suggested_size in (1, 2, 4, 8):
+            dlg.size_var.set(suggested_size)
+
+    def _create_watchpoint(self, expr: str, mode: str, size: int, note: str):
+        parsed = self.addr_mapper.parse_address(expr)
+        st_addr = None
+        if parsed is not None:
+            st_addr, _ = self.addr_mapper.normalize_address(parsed)
+        wp = self.project_db.add_watchpoint(
+            expr=expr,
+            static_addr=st_addr,
+            mode=mode,
+            size=size,
+            note=note,
+            enabled=True,
+        )
+        live_ram = bool(self.gdb.alive and self.program_running)
+        if live_ram:
+            cmd = wp.to_gdb_command(self.addr_mapper)
+            self.gdb.send_raw(cmd)
+            self._log_gdb(f"[WATCHPOINT] Armato live: {cmd}\n", "sys")
+            self.refresh_all()
+        else:
+            self._log_gdb(
+                f"[WATCHPOINT] Salvato offline ({mode}, {size}B) su {expr} — verrà armato all'avvio di GDB.\n",
+                "sys",
+            )
+            self._render_offline_bp_watchpoints()
+            if hasattr(self, "_update_dock_badges"):
+                self._update_dock_badges()
+
+    def _render_offline_bp_watchpoints(self):
+        """Popola la tabella Breakpoint & Watchpoint anche in modalità offline (senza GDB attivo)."""
+        if not hasattr(self, "bp_tree"):
+            return
+        if self.gdb.alive and self.program_running:
+            return
+        for i in self.bp_tree.get_children():
+            self.bp_tree.delete(i)
+
+        mode_badges = {"write": "👁 WRITE", "read": "👁 READ", "access": "👁 R/W"}
+        for idx, st_bp in enumerate(sorted(self.pending_bp_static), start=1):
+            sym = self.project_db.get_symbol_or_label(st_bp) or ""
+            self.bp_tree.insert(
+                "",
+                "end",
+                iid=f"off_bp:{st_bp}",
+                values=(f"P{idx}", "● BP", "Pendente", hex(st_bp), sym or "Breakpoint statico (pre-avvio)"),
+            )
+
+        for idx, wp in enumerate(self.project_db.watchpoints):
+            disp_addr = hex(wp.static_addr) if wp.static_addr is not None else wp.expr
+            state_lbl = "Pendente" if wp.enabled else "Off"
+            what_txt = f"{wp.note} ({wp.size}B)" if wp.note else f"{wp.expr} ({wp.size}B)"
+            self.bp_tree.insert(
+                "",
+                "end",
+                iid=f"off_wp:{idx}",
+                values=(
+                    f"W{idx + 1}",
+                    mode_badges.get(wp.mode, "👁 WRITE"),
+                    state_lbl,
+                    disp_addr,
+                    what_txt,
+                ),
+            )
+        if hasattr(self, "_update_dock_badges"):
+            self._update_dock_badges()
+
+    @staticmethod
+    def parse_gdb_breakpoints_and_watchpoints(lines: list[str]) -> list[dict]:
+        """Parsa sia Breakpoint che Hardware/Software Watchpoint dall'output di 'info breakpoints'."""
+        entries: list[dict] = []
+        wp_re = re.compile(
+            r"^(\d+)\s+(hw\s+watchpoint|acc\s+watchpoint|read\s+watchpoint|watchpoint)\s+\S+\s+([yn])\s+(.*)$"
+        )
+        bp_re = re.compile(r"^(\d+)\s+(?:hw\s+)?breakpoint\s+\S+\s+([yn])\s+(0x[0-9a-fA-F]+)\s*(.*)$")
+        hex_re = re.compile(r"0x[0-9a-fA-F]+")
+
+        for raw in lines:
+            s = raw.strip()
+            if not s:
+                continue
+            mw = wp_re.match(s)
+            if mw:
+                num, wtype, enb, what = mw.groups()
+                kind = "wp_write"
+                if "read" in wtype:
+                    kind = "wp_read"
+                elif "acc" in wtype:
+                    kind = "wp_access"
+                m_h = hex_re.search(what)
+                addr_hex = hex(int(m_h.group(0), 16)) if m_h else what.strip()
+                entries.append({
+                    "num": num,
+                    "kind": kind,
+                    "enabled": enb == "y",
+                    "addr": addr_hex,
+                    "what": what.strip(),
+                })
+                continue
+
+            mb = bp_re.match(s)
+            if mb:
+                num, enb, addr, what = mb.groups()
+                entries.append({
+                    "num": num,
+                    "kind": "bp",
+                    "enabled": enb == "y",
+                    "addr": hex(int(addr, 16)),
+                    "what": what.strip(),
+                })
+        return entries
+
     def _toggle_breakpoint_at(self, addr_expr: str | int, force_add: bool = False):
         addr_int = self.addr_mapper.parse_address(addr_expr)
         if addr_int is None:
@@ -1047,6 +1692,7 @@ class GdbMixin:
                 self.refresh_all()
             else:
                 self._log_gdb(f"[BP] Rimosso breakpoint statico su {hex(st_addr) if st_addr else rt_hex}\n", "sys")
+                self._render_offline_bp_watchpoints()
                 self._sync_rip_arrow()
             return
 
@@ -1067,7 +1713,20 @@ class GdbMixin:
                 f"[BP PENDENTE] Breakpoint registrato su {disp_a} — verrà attivato automaticamente all'avvio in GDB.\n",
                 "sys",
             )
+            self._render_offline_bp_watchpoints()
             self._sync_rip_arrow()
+
+    def _ctx_watchpoint_here(self):
+        addr = self._get_active_target_addr_str()
+        self._open_watchpoint_dialog(addr or "")
+
+    def _ctx_watchpoint_from_reg(self):
+        sel = self.reg_tree.selection()
+        if not sel:
+            return
+        rname, rhex, _ = self.reg_tree.item(sel[0], "values")
+        expr = rhex if str(rhex).startswith("0x") else f"${rname}"
+        self._open_watchpoint_dialog(expr, suggested_size=8)
 
     def _set_bp(self, rt_addr: str):
         self._toggle_breakpoint_at(rt_addr, force_add=True)
@@ -1356,10 +2015,37 @@ class GdbMixin:
             return
         if not self.program_running:
             self._init_to_entry_point()
-        else:
-            self._last_paused_signal = ""
-            self.gdb.send_raw("continue")
-            self.refresh_all()
+            return
+        if self.inferior_busy:
+            self.status_var.set("⏳ Programma già in esecuzione (invia input su STDIN oppure premi ⏸ Pausa [F6]).")
+            return
+        self._last_paused_signal = ""
+        self.inferior_busy = True
+        self.rip_var.set("▶ IN ESECUZIONE (F6 = Pausa)")
+        self.status_var.set("▶ Programma in esecuzione… invia input nel Terminale Programma o premi ⏸ Pausa [F6].")
+        self.gdb.send_raw("continue")
+        self.refresh_all()
+
+    def _cmd_pause(self):
+        if not self.gdb.alive or not self.program_running:
+            return
+        if self.gdb.interrupt():
+            self._log_gdb("[PAUSA] Inviato SIGINT al processo per fermare l'esecuzione.\n", "sys")
+            self.status_var.set("⏸ Interruzione (SIGINT) inviata al processo…")
+            if not self.inferior_busy:
+                self.refresh_all()
+
+    def _cmd_finish(self):
+        if not self.gdb.alive or not self.program_running:
+            return
+        if self.inferior_busy:
+            self.status_var.set("⏳ Programma in esecuzione: premi prima ⏸ Pausa [F6].")
+            return
+        self._last_paused_signal = ""
+        self.inferior_busy = True
+        self.rip_var.set("⤴ USCITA FUNZIONE… (F6 = Pausa)")
+        self.gdb.send_raw("finish")
+        self.refresh_all()
 
     def _cmd_nexti(self):
         if not self.gdb.alive:
@@ -1368,10 +2054,14 @@ class GdbMixin:
             return
         if not self.program_running:
             self._init_to_entry_point()
-        else:
-            self._last_paused_signal = ""
-            self.gdb.send_raw("nexti")
-            self.refresh_all()
+            return
+        if self.inferior_busy:
+            self.status_var.set("⏳ Programma ancora in esecuzione (es. attesa STDIN / libc): premi ⏸ Pausa [F6].")
+            return
+        self._last_paused_signal = ""
+        self.inferior_busy = True
+        self.gdb.send_raw("nexti")
+        self.refresh_all()
 
     def _cmd_stepi(self):
         if not self.gdb.alive:
@@ -1380,25 +2070,75 @@ class GdbMixin:
             return
         if not self.program_running:
             self._init_to_entry_point()
-        else:
-            self._last_paused_signal = ""
-            self.gdb.send_raw("stepi")
-            self.refresh_all()
+            return
+        if self.inferior_busy:
+            self.status_var.set("⏳ Programma ancora in esecuzione (es. attesa STDIN / libc): premi ⏸ Pausa [F6].")
+            return
+        self._last_paused_signal = ""
+        self.inferior_busy = True
+        self.gdb.send_raw("stepi")
+        self.refresh_all()
 
     def _manage_bp(self, action: str):
-        for iid in self.bp_tree.selection():
-            vals = self.bp_tree.item(iid, "values")
-            bp_num, _, rt_hex = vals[0], vals[1], vals[2]
-            if action == "delete":
-                st_int = self.addr_mapper.runtime_hex_to_static_hex(rt_hex)
-                if st_int is not None:
-                    st_val = int(st_int, 16)
+        sel_ids = list(self.bp_tree.selection())
+        if not sel_ids:
+            return
+
+        live_gdb = bool(self.gdb.alive and self.program_running)
+        need_gdb_refresh = False
+        wp_del_indices: list[int] = []
+
+        for iid in sel_ids:
+            if iid.startswith("off_bp:"):
+                st_val = int(iid.split(":", 1)[1])
+                if action == "delete":
                     self.pending_bp_static.discard(st_val)
                     self.active_bp_static.discard(st_val)
                     self.project_db.breakpoints_static.discard(st_val)
                     self.project_db.save()
-            self.gdb.send_raw(f"{action} {bp_num}")
-        self.refresh_all()
+                continue
+            if iid.startswith("off_wp:"):
+                w_idx = int(iid.split(":", 1)[1])
+                if action == "delete":
+                    wp_del_indices.append(w_idx)
+                elif action == "enable":
+                    self.project_db.set_watchpoint_enabled(w_idx, True)
+                elif action == "disable":
+                    self.project_db.set_watchpoint_enabled(w_idx, False)
+                continue
+
+            vals = self.bp_tree.item(iid, "values")
+            if len(vals) < 4:
+                continue
+            bp_num, kind_lbl, _, addr_col = vals[0], str(vals[1]), vals[2], str(vals[3])
+            if action == "delete":
+                if "👁" in kind_lbl:
+                    st_hex = self.addr_mapper.runtime_hex_to_static_hex(addr_col) if addr_col.startswith("0x") else None
+                    st_v = int(st_hex, 16) if st_hex else None
+                    for idx, wp in enumerate(self.project_db.watchpoints):
+                        if (st_v is not None and wp.static_addr == st_v) or wp.expr == addr_col:
+                            wp_del_indices.append(idx)
+                            break
+                elif addr_col.startswith("0x"):
+                    st_int = self.addr_mapper.runtime_hex_to_static_hex(addr_col)
+                    if st_int is not None:
+                        st_val = int(st_int, 16)
+                        self.pending_bp_static.discard(st_val)
+                        self.active_bp_static.discard(st_val)
+                        self.project_db.breakpoints_static.discard(st_val)
+                        self.project_db.save()
+            if live_gdb and str(bp_num).isdigit():
+                self.gdb.send_raw(f"{action} {bp_num}")
+                need_gdb_refresh = True
+
+        for w_idx in sorted(set(wp_del_indices), reverse=True):
+            self.project_db.remove_watchpoint(w_idx)
+
+        if need_gdb_refresh:
+            self.refresh_all()
+        else:
+            self._render_offline_bp_watchpoints()
+            self._sync_rip_arrow()
 
     def _send_manual_cmd(self):
         cmd = self.manual_cmd_var.get().strip()
@@ -1407,7 +2147,7 @@ class GdbMixin:
         self._log_gdb(f"(gdb) {cmd}\n", "sys")
         self.gdb.send_raw(cmd)
         self.manual_cmd_var.set("")
-        if cmd.split()[0] in {"r", "run", "c", "continue", "ni", "nexti", "si", "stepi", "b", "break", "delete", "disable", "enable", "set", "fin", "finish"}:
+        if cmd.split()[0] in {"r", "run", "c", "continue", "ni", "nexti", "si", "stepi", "b", "break", "watch", "rwatch", "awatch", "delete", "disable", "enable", "set", "fin", "finish"}:
             self.refresh_all()
 
     def refresh_all(self):
@@ -1416,18 +2156,43 @@ class GdbMixin:
         raw_dump = self.dump_addr_var.get()
         # Sanifica l'espressione Hex Dump contro newline, ';' o caratteri di controllo
         dump_expr = re.sub(r"[\r\n;\x00]", "", raw_dump).strip() or "$rsp"
-        for c in (
-            f"echo {self.M_RIP}\\n", "p/x $rip",
-            f"echo {self.M_DISAS}\\n", "x/8i $rip",
-            f"echo {self.M_REGS}\\n", "info registers rax rbx rcx rdx rsi rdi rbp rsp rip eflags",
-            f"echo {self.M_STRS}\\n", 'printf "RDI: "', "x/s $rdi", 'printf "RSI: "', "x/s $rsi", 'printf "RAX: "', "x/s $rax",
-            f"echo {self.M_STACK}\\n", "x/12gx $rsp",
-            f"echo {self.M_DUMP}\\n", f"x/128bx {dump_expr}",
-            f"echo {self.M_BPS}\\n", "info breakpoints",
-            f"echo {self.M_BT}\\n", "bt 20",
-            f"echo {self.M_VMMAP}\\n", "info proc mappings",
-            f"echo {self.M_END}\\n",
-        ):
+        pc_reg = "$rip" if self.addr_mapper.is_64bit else "$eip"
+        sp_reg = "$rsp" if self.addr_mapper.is_64bit else "$esp"
+        if self.gdb.is_remote_proton:
+            if self.addr_mapper.is_64bit:
+                regs_cmd = "info registers rax rbx rcx rdx rsi rdi rbp rsp rip eflags"
+                str_cmds = ('printf "RCX: "', "x/s $rcx", 'printf "RDX: "', "x/s $rdx", 'printf "RAX: "', "x/s $rax")
+                stack_cmd = f"x/12gx {sp_reg}"
+            else:
+                regs_cmd = "info registers eax ebx ecx edx esi edi ebp esp eip eflags"
+                str_cmds = ('printf "ECX: "', "x/s $ecx", 'printf "EDX: "', "x/s $edx", 'printf "EAX: "', "x/s $eax")
+                stack_cmd = f"x/12wx {sp_reg}"
+            cmds = (
+                f"echo {self.M_RIP}\\n", f"p/x {pc_reg}",
+                f"echo {self.M_DISAS}\\n", f"x/8i {pc_reg}",
+                f"echo {self.M_REGS}\\n", regs_cmd,
+                f"echo {self.M_STRS}\\n", *str_cmds,
+                f"echo {self.M_STACK}\\n", stack_cmd,
+                f"echo {self.M_DUMP}\\n", f"x/128bx {dump_expr}",
+                f"echo {self.M_BPS}\\n", "info breakpoints",
+                f"echo {self.M_BT}\\n", "bt 20",
+                f"echo {self.M_VMMAP}\\n", "info sharedlibrary",
+                f"echo {self.M_END}\\n",
+            )
+        else:
+            cmds = (
+                f"echo {self.M_RIP}\\n", "p/x $rip",
+                f"echo {self.M_DISAS}\\n", "x/8i $rip",
+                f"echo {self.M_REGS}\\n", "info registers rax rbx rcx rdx rsi rdi rbp rsp rip eflags",
+                f"echo {self.M_STRS}\\n", 'printf "RDI: "', "x/s $rdi", 'printf "RSI: "', "x/s $rsi", 'printf "RAX: "', "x/s $rax",
+                f"echo {self.M_STACK}\\n", "x/12gx $rsp",
+                f"echo {self.M_DUMP}\\n", f"x/128bx {dump_expr}",
+                f"echo {self.M_BPS}\\n", "info breakpoints",
+                f"echo {self.M_BT}\\n", "bt 20",
+                f"echo {self.M_VMMAP}\\n", "info proc mappings",
+                f"echo {self.M_END}\\n",
+            )
+        for c in cmds:
             self.gdb.send_raw(c)
 
     def _poll_queues(self):
@@ -1463,19 +2228,30 @@ class GdbMixin:
             self.capture_mode = self.current_section = None
             self.fetching_proc_map = False
             self.program_running = False
+            self.inferior_busy = False
             self.current_runtime_rip = None
             self._log_gdb("[SISTEMA] Sessione GDB chiusa.\n", "err")
             self._sync_rip_arrow()
             return
 
-        # 1. Rilevamento terminazione normale, per codice di uscita o per segnale fatale (SIGSEGV, SIGABRT, ecc.)
-        if "exited normally" in clean or "exited with code" in clean:
+        # 1. Rilevamento terminazione normale, per codice di uscita, chiusura remota Wine o segnale fatale
+        if (
+            "exited normally" in clean
+            or "exited with code" in clean
+            or "exited with status" in clean
+            or "Remote connection closed" in clean
+            or "Remote communication error" in clean
+        ):
             self.program_running = False
+            self.inferior_busy = False
             self.current_runtime_rip = None
             self.last_termination_signal = ""
             self._last_paused_signal = ""
+            if "Remote connection closed" in clean or "Remote communication error" in clean:
+                self._sync_rip_arrow()
         elif "terminated with signal" in clean:
             self.program_running = False
+            self.inferior_busy = False
             self.current_runtime_rip = None
             self._last_paused_signal = ""
             m_sig = re.search(r"signal\s+([A-Z0-9_+-]+)", clean)
@@ -1490,6 +2266,24 @@ class GdbMixin:
             if m_psig:
                 self._last_paused_signal = m_psig.group(1)
             self._log_gdb(f"[SEGNALE] {clean.strip()}\n", "err")
+
+        # Cattura live degli hit Hardware/Software Watchpoint (Old value -> New value)
+        s_clean = clean.strip()
+        if re.match(r"^(?:Hardware\s+(?:access\s+\(read/write\)\s+|read\s+)?)?[Ww]atchpoint\s+\d+:", s_clean):
+            low = s_clean.lower()
+            badge = "👁 READ" if "read watchpoint" in low else ("⚡ R/W" if "access" in low else "✏ WRITE")
+            expr_part = s_clean.split(":", 1)[1].strip() if ":" in s_clean else "var"
+            self._pending_wp_hit = {"badge": badge, "expr": expr_part, "old": "", "new": "", "triggered": False}
+        elif getattr(self, "_pending_wp_hit", None) is not None:
+            if s_clean.startswith("Old value ="):
+                self._pending_wp_hit["old"] = s_clean.split("=", 1)[1].strip()
+                self._pending_wp_hit["triggered"] = True
+            elif s_clean.startswith("New value ="):
+                self._pending_wp_hit["new"] = s_clean.split("=", 1)[1].strip()
+                self._pending_wp_hit["triggered"] = True
+            elif s_clean.startswith("Value ="):
+                self._pending_wp_hit["new"] = s_clean.split("=", 1)[1].strip()
+                self._pending_wp_hit["triggered"] = True
 
         if self.M_INIT_END in clean:
             self.capture_mode = self.current_section = None
@@ -1511,6 +2305,75 @@ class GdbMixin:
             self.capture_mode = self.current_section = None
             self._capture_started_at = 0.0
             self._render_state()
+            return
+
+        # Frame JSON strutturati (Scanner RAM & Lettura Struct Live)
+        if self.mem_scanner.MARKER_START in clean:
+            self.capture_mode = "scan_json"
+            self._json_frame_buf = []
+            return
+        if self.mem_scanner.MARKER_END in clean:
+            self.capture_mode = None
+            from gdb_backend.mi_parser import GdbMIParser
+
+            payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
+            self._json_frame_buf = []
+            if payload is not None:
+                self._on_scan_json_received(payload)
+            return
+        if self.STRUCT_MARKER_START in clean:
+            self.capture_mode = "struct_json"
+            self._json_frame_buf = []
+            return
+        if self.STRUCT_MARKER_END in clean:
+            self.capture_mode = None
+            from gdb_backend.mi_parser import GdbMIParser
+
+            payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
+            self._json_frame_buf = []
+            if payload is not None:
+                self._on_struct_json_received(payload)
+            return
+        if self.DATA_INSPECT_MARKER_START in clean:
+            self.capture_mode = "data_inspect_json"
+            self._json_frame_buf = []
+            return
+        if self.DATA_INSPECT_MARKER_END in clean:
+            self.capture_mode = None
+            from gdb_backend.mi_parser import GdbMIParser
+
+            payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
+            self._json_frame_buf = []
+            if payload is not None:
+                self._on_data_inspect_json_received(payload)
+            return
+        from other_tools.unpacker_engine import UnpackerEngine
+
+        if UnpackerEngine.MARKER_DUMP_START in clean:
+            self.capture_mode = "unpack_dump_json"
+            self._json_frame_buf = []
+            return
+        if UnpackerEngine.MARKER_DUMP_END in clean:
+            self.capture_mode = None
+            from gdb_backend.mi_parser import GdbMIParser
+
+            payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
+            self._json_frame_buf = []
+            if payload is not None:
+                self._on_unpack_dump_json_received(payload)
+            return
+        if UnpackerEngine.MARKER_REBUILD_START in clean:
+            self.capture_mode = "unpack_rebuild_json"
+            self._json_frame_buf = []
+            return
+        if UnpackerEngine.MARKER_REBUILD_END in clean:
+            self.capture_mode = None
+            from gdb_backend.mi_parser import GdbMIParser
+
+            payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
+            self._json_frame_buf = []
+            if payload is not None:
+                self._on_unpack_rebuild_json_received(payload)
             return
 
         m_init = {self.M_INIT_FILES: "files", self.M_INIT_MAP: "map", self.M_INIT_RIP: "rip"}
@@ -1546,7 +2409,9 @@ class GdbMixin:
             self._log_gdb(clean, "err" if "signal" in clean or "warning:" in clean else "sys")
             return
 
-        if self.capture_mode == "init" and self.current_section:
+        if self.capture_mode in ("scan_json", "struct_json", "data_inspect_json", "unpack_dump_json", "unpack_rebuild_json"):
+            self._json_frame_buf.append(clean)
+        elif self.capture_mode == "init" and self.current_section:
             self.init_buf[self.current_section].append(clean)
         elif self.capture_mode == "proc":
             self.proc_disas_buf.append(clean)
@@ -1557,6 +2422,7 @@ class GdbMixin:
             self._log_gdb(clean, tag)
 
     def _render_state(self):
+        self.inferior_busy = False
         new_rip = None
         for l in self.state_buf["rip"]:
             m = re.search(r"(0x[0-9a-fA-F]+)", l)
@@ -1565,17 +2431,88 @@ class GdbMixin:
                 break
         self.current_runtime_rip = new_rip
 
+        # Se GDB si è appena fermato su un Watchpoint reale (triggered=True), notifica la scheda "👁 Accessi Var"!
+        wp_hit = getattr(self, "_pending_wp_hit", None)
+        if wp_hit is not None:
+            self._pending_wp_hit = None
+            if wp_hit.get("triggered") and new_rip:
+                rip_int = int(new_rip, 16)
+                st_rip = self.addr_mapper.runtime_to_static(rip_int)
+                fn_name = "(esterno)"
+                asm_txt = ""
+                disp_insn_addr = new_rip
+
+                # Su x86-64 l'Hardware Watchpoint scatta DOPO l'istruzione che ha scritto:
+                # individua l'istruzione precedente (chi ha effettivamente toccato la variabile!)
+                if st_rip is not None and self.static_prog:
+                    import bisect
+                    idx = bisect.bisect_left(self.static_prog.sorted_addrs, st_rip)
+                    target_ins = None
+                    if idx > 0:
+                        prev_ins = self.static_prog.insns_by_addr[self.static_prog.sorted_addrs[idx - 1]]
+                        if prev_ins.addr + prev_ins.size == st_rip:
+                            target_ins = prev_ins
+                    if target_ins is None:
+                        target_ins = self.static_prog.find_insn_containing(st_rip)
+                    if target_ins is not None:
+                        disp_insn_addr = (
+                            hex(self.addr_mapper.static_to_runtime(target_ins.addr))
+                            if self.view_mode == "dynamic"
+                            else hex(target_ins.addr)
+                        )
+                        asm_txt = self.project_db.format_static_insn(target_ins)
+                        fn_rec = self.static_prog.functions_by_addr.get(target_ins.func_addr)
+                        if fn_rec is not None:
+                            fn_name = self.project_db.display_func_name(fn_rec.orig_name, fn_rec.start_addr)
+
+                if not asm_txt and self.state_buf.get("disas"):
+                    asm_txt = self.state_buf["disas"][0].strip()
+
+                raw_expr = wp_hit.get("expr", "var")
+                m_hx = re.search(r"0x[0-9a-fA-F]+", raw_expr)
+                var_lbl = raw_expr
+                if m_hx:
+                    wa_int = int(m_hx.group(0), 16)
+                    st_wa = self.addr_mapper.runtime_to_static(wa_int)
+                    sym_wa = self.project_db.get_symbol_or_label(st_wa) if st_wa is not None else None
+                    # Cerca eventuale nota salvata sul Watchpoint in ProjectDB
+                    wp_note = next(
+                        (
+                            w.note
+                            for w in self.project_db.watchpoints
+                            if w.note and ((st_wa is not None and w.static_addr == st_wa) or w.expr == m_hx.group(0))
+                        ),
+                        "",
+                    )
+                    lbl_name = sym_wa or wp_note
+                    var_lbl = f"{lbl_name} ({m_hx.group(0)})" if lbl_name else m_hx.group(0)
+
+                old_v, new_v = wp_hit.get("old", ""), wp_hit.get("new", "")
+                chg = f"{old_v} → {new_v}" if (old_v and new_v) else (f"= {new_v}" if new_v else "")
+                if hasattr(self, "_dispatch_live_var_access_hit"):
+                    self._dispatch_live_var_access_hit(
+                        wp_hit["badge"], disp_insn_addr, fn_name, asm_txt, chg, var_label=var_lbl
+                    )
+
         for i in self.bp_tree.get_children():
             self.bp_tree.delete(i)
         self.active_bp_addrs.clear()
         self.active_bp_static.clear()
         self.bp_num_by_static.clear()
         self.bp_num_by_runtime.clear()
-        bp_re = re.compile(r"^(\d+)\s+\S+\s+\S+\s+([yn])\s+(0x[0-9a-fA-F]+)\s*(.*)$")
-        for l in self.state_buf["bps"]:
-            m = bp_re.match(l.strip())
-            if m:
-                num, enb, addr, what = m.groups()
+        kind_badges = {
+            "bp": "● BP",
+            "wp_write": "👁 WRITE",
+            "wp_read": "👁 READ",
+            "wp_access": "👁 R/W",
+        }
+        for entry in self.parse_gdb_breakpoints_and_watchpoints(self.state_buf["bps"]):
+            num = entry["num"]
+            kind = entry["kind"]
+            enb = entry["enabled"]
+            addr = entry["addr"]
+            what = entry["what"]
+            if kind == "bp" and addr.startswith("0x"):
                 rt_int = int(addr, 16)
                 rt_hex = hex(rt_int)
                 st_int = self.addr_mapper.runtime_to_static(rt_int)
@@ -1584,11 +2521,16 @@ class GdbMixin:
                     self.bp_num_by_static[st_int] = num
                     if st_int in self.pending_bp_static:
                         self._managed_gdb_bp_nums.add(num)
-                if enb == "y":
+                if enb:
                     self.active_bp_addrs.add(rt_hex)
                     if st_int is not None:
                         self.active_bp_static.add(st_int)
-                self.bp_tree.insert("", "end", values=(num, "Attivo" if enb == "y" else "Off", rt_hex, what.strip()))
+            self.bp_tree.insert(
+                "",
+                "end",
+                iid=f"gdb:{num}",
+                values=(num, kind_badges.get(kind, "● BP"), "Attivo" if enb else "Off", addr, what),
+            )
 
         self._sync_rip_arrow()
 
@@ -1609,21 +2551,34 @@ class GdbMixin:
         for i in self.reg_tree.get_children():
             self.reg_tree.delete(i)
         eflags_val = None
+        cur_regs_map: dict[str, str] = {}
+        base_snap = self.snapshot_mgr.active_baseline if hasattr(self, "snapshot_mgr") else None
         reg_re = re.compile(r"^([a-z]+)\s+(0x[0-9a-fA-F]+)\s+(.*)$")
         for l in self.state_buf["regs"]:
             m = reg_re.match(l.strip())
             if m:
                 rname, rhex, rrest = m.groups()
+                cur_regs_map[rname] = rhex
                 if rname == "eflags":
                     eflags_val = int(rhex, 16)
                 extra = str_map.get(rname, rrest.strip())
-                self.reg_tree.insert("", "end", values=(rname, rhex, extra))
+                tags = ()
+                if base_snap is not None:
+                    prev_hex = base_snap.regs.get(rname.lower())
+                    if prev_hex is not None and prev_hex.lower() != rhex.lower():
+                        extra = f"Δ prima: {prev_hex}  |  {extra}" if extra else f"Δ prima: {prev_hex}"
+                        tags = ("reg_changed",)
+                self.reg_tree.insert("", "end", values=(rname, rhex, extra), tags=tags)
+        self._last_regs_map = cur_regs_map
+        self._last_eflags_int = eflags_val
         self.flags_bar.update_from_eflags(eflags_val)
 
         self.dump_text.config(state="normal")
         self.dump_text.delete("1.0", "end")
         self.dump_text.insert("1.0", format_hexdump_from_gdb(self.state_buf["dump"]))
         self.dump_text.config(state="disabled")
+        if hasattr(self, "_set_dump_source_badge"):
+            self._set_dump_source_badge(True)
 
         self.stack_text.config(state="normal")
         self.stack_text.delete("1.0", "end")
@@ -1679,3 +2634,59 @@ class GdbMixin:
         self.console_text.insert("end", text, tag) if tag else self.console_text.insert("end", text)
         self.console_text.see("end")
         self.console_text.config(state="disabled")
+
+    # ------------------------------------------------------------------
+    # Snapshot & Diff Stato (Registri, Flag CPU, Memoria Hex Dump)
+    # ------------------------------------------------------------------
+    def _take_state_snapshot(self):
+        dump_txt = self.dump_text.get("1.0", "end") if hasattr(self, "dump_text") else ""
+        if not self._last_regs_map and not dump_txt.strip():
+            messagebox.showinfo(
+                "Snapshot Stato",
+                "Avvia il programma (o apri un dump memoria) prima di salvare uno snapshot.",
+                parent=self.root,
+            )
+            return
+        snap = self.snapshot_mgr.capture(
+            rip=self.current_runtime_rip or "offline",
+            regs=self._last_regs_map,
+            eflags=self._last_eflags_int,
+            dump_addr=self.dump_addr_var.get().strip(),
+            dump_text=dump_txt,
+        )
+        self.snap_status_var.set(f"Base: {snap.label}")
+        self._log_gdb(
+            f"[SNAPSHOT] Salvato {snap.label} ({len(snap.regs)} reg, {len(snap.dump_bytes)} byte dump)\n",
+            "sys",
+        )
+        self.status_var.set(f"Snapshot salvato: {snap.label} — i registri modificati si evidenzieranno in arancione.")
+
+    def _open_snapshot_diff_dialog(self):
+        if not self.snapshot_mgr.snapshots or self.snapshot_mgr.active_baseline is None:
+            messagebox.showinfo(
+                "Nessuno Snapshot",
+                "Salva prima uno snapshot cliccando '📸 Snapshot' (es. prima di premere F8 su una call).",
+                parent=self.root,
+            )
+            return
+        from ui.panels import SnapshotDiffDialog
+
+        dump_txt = self.dump_text.get("1.0", "end") if hasattr(self, "dump_text") else ""
+
+        def _compute_for(snap):
+            return self.snapshot_mgr.compute_diff(
+                snap,
+                self._last_regs_map,
+                self._last_eflags_int,
+                dump_txt,
+                current_label=f"Attuale @ {self.current_runtime_rip or 'offline'}",
+            )
+
+        diff = _compute_for(self.snapshot_mgr.active_baseline)
+        SnapshotDiffDialog(self.root, diff, self.snapshot_mgr.snapshots, on_recompute=_compute_for)
+
+    def _clear_state_snapshot(self):
+        if hasattr(self, "snapshot_mgr"):
+            self.snapshot_mgr.clear()
+        if hasattr(self, "snap_status_var"):
+            self.snap_status_var.set("Nessuno snapshot")

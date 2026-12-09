@@ -1,17 +1,19 @@
 import tkinter as tk
 from tkinter import scrolledtext, ttk
 
-from commands_catalog import CommandsDialog
-from config_manager import SettingsDialog
-from theme import (
+from gdb_backend.commands_catalog import CommandsDialog
+from other_tools.config_manager import SettingsDialog
+from ui.cfg_view import CfgCanvasView
+from ui.panels import CpuFlagsBar
+from ui.theme import (
     ASM_COLOR_SCHEME,
     apply_modern_style,
     configure_asm_tags,
     configure_c_tags,
     draw_kitsune_emblem,
+    get_mono_font_family,
 )
 from ui.virtual_disasm import VirtualDisasmView
-from ui_panels import CpuFlagsBar
 
 
 class LayoutMixin:
@@ -114,16 +116,24 @@ class LayoutMixin:
         )
         self.btn_continue.pack(side="left", padx=2)
 
-        self.btn_nexti = ttk.Button(zone_mid, text="⤵ Step Over [F8]", command=self._cmd_nexti)
+        self.btn_pause = ttk.Button(
+            zone_mid,
+            text="⏸ Pausa [F6]",
+            style="Chip.TButton",
+            command=self._cmd_pause,
+        )
+        self.btn_pause.pack(side="left", padx=2)
+
+        self.btn_nexti = ttk.Button(zone_mid, text="⤵ Over [F8]", command=self._cmd_nexti)
         self.btn_nexti.pack(side="left", padx=2)
 
-        self.btn_stepi = ttk.Button(zone_mid, text="↓ Step Into [F7]", command=self._cmd_stepi)
-        self.btn_stepi.pack(side="left", padx=(2, 8))
+        self.btn_stepi = ttk.Button(zone_mid, text="↓ Into [F7]", command=self._cmd_stepi)
+        self.btn_stepi.pack(side="left", padx=(2, 6))
 
         self.lbl_args = ttk.Label(zone_mid, text="Args:", style="ToolbarMuted.TLabel")
-        self.lbl_args.pack(side="left", padx=(0, 4))
-        self.ent_args = ttk.Entry(zone_mid, textvariable=self.args_var, width=10)
-        self.ent_args.pack(side="left", padx=(0, 8))
+        self.lbl_args.pack(side="left", padx=(0, 3))
+        self.ent_args = ttk.Entry(zone_mid, textvariable=self.args_var, width=8)
+        self.ent_args.pack(side="left", padx=(0, 6))
 
         self.lbl_rip = tk.Label(
             zone_mid,
@@ -204,11 +214,46 @@ class LayoutMixin:
         self.btn_toggle_sidebar = ttk.Button(nav_bar, text="☰ Funzioni", style="Chip.TButton", command=self._toggle_func_sidebar)
         self.btn_toggle_sidebar.pack(side="left", padx=(0, 4))
 
+        # Switcher rapido Studio: Disassembly Listing <-> Grafo CFG [Spazio]
+        self.studio_view_seg = tk.Frame(
+            nav_bar,
+            bg=p["bg_elevated"],
+            highlightthickness=1,
+            highlightbackground=p["border_strong"],
+        )
+        self.studio_view_seg.pack(side="left", padx=(0, 6))
+        self.btn_studio_disasm = tk.Button(
+            self.studio_view_seg,
+            text="📄 Disassembly",
+            font=("Sans", 8, "bold"),
+            bd=0,
+            relief="flat",
+            padx=8,
+            pady=3,
+            cursor="hand2",
+            highlightthickness=0,
+            command=lambda: self._set_studio_subview("disasm"),
+        )
+        self.btn_studio_disasm.pack(side="left")
+        self.btn_studio_cfg = tk.Button(
+            self.studio_view_seg,
+            text="🕸 Grafo CFG",
+            font=("Sans", 8, "bold"),
+            bd=0,
+            relief="flat",
+            padx=8,
+            pady=3,
+            cursor="hand2",
+            highlightthickness=0,
+            command=lambda: self._set_studio_subview("cfg"),
+        )
+        self.btn_studio_cfg.pack(side="left")
+
         self.btn_nav_back = ttk.Button(
             nav_bar,
             text="← Indietro",
             style="Chip.TButton",
-            command=lambda: self.disasm_view.navigate_back(),
+            command=self._studio_navigate_back,
         )
         self.btn_nav_back.pack(side="left", padx=(0, 8))
 
@@ -228,15 +273,6 @@ class LayoutMixin:
 
         ttk.Button(nav_bar, text="A+", width=3, style="Chip.TButton", command=lambda: self._zoom_map(1)).pack(side="right", padx=(2, 0))
         ttk.Button(nav_bar, text="A-", width=3, style="Chip.TButton", command=lambda: self._zoom_map(-1)).pack(side="right", padx=(2, 0))
-        ttk.Button(nav_bar, text="🎯 RIP", style="Chip.TButton", command=self._ctx_go_rip).pack(side="right", padx=(4, 4))
-        self.chk_follow_rip = ttk.Checkbutton(
-            nav_bar,
-            text="Segui RIP",
-            style="Surface.TCheckbutton",
-            variable=self.follow_rip_var,
-            command=self._on_follow_rip_toggled,
-        )
-        self.chk_follow_rip.pack(side="right", padx=(4, 2))
 
         self.nav_sep = tk.Frame(self.f_static, height=1, bg=p["border"])
         self.nav_sep.pack(fill="x")
@@ -283,9 +319,13 @@ class LayoutMixin:
         f_tree_scroll.pack(side="right", fill="y")
         self.func_tree.bind("<<TreeviewSelect>>", self._on_func_sidebar_select)
         self.func_tree.bind("<Button-3>", self._on_func_sidebar_right_click)
+        self.func_tree.bind("<Double-1>", lambda _e: self._ctx_inspect_sidebar_data() if self._get_selected_sidebar_data()[0] is not None else None)
+
+        self.code_view_stack = tk.Frame(self.code_split, bg=p["bg_surface"])
+        self.code_split.add(self.code_view_stack, weight=4)
 
         self.disasm_view = VirtualDisasmView(
-            self.code_split,
+            self.code_view_stack,
             font_size=self.static_font_size,
             theme_name=self.theme_name,
             on_select_row=self._on_disasm_row_selected,
@@ -294,8 +334,21 @@ class LayoutMixin:
             on_zoom=self._zoom_map,
         )
         self.disasm_view.text.configure(bd=0, relief="flat", highlightthickness=0, padx=6, pady=4)
-        self.code_split.add(self.disasm_view, weight=4)
+        self.disasm_view.pack(fill="both", expand=True)
         self.static_text = self.disasm_view.text
+
+        self.cfg_view = CfgCanvasView(
+            self.code_view_stack,
+            font_size=self.static_font_size,
+            theme_name=self.theme_name,
+            tr=self.tr,
+            on_select_insn=self._on_cfg_insn_selected,
+            on_right_click_insn=self._on_cfg_insn_right_click,
+            on_navigate_func=self._on_cfg_navigate_func,
+            on_jump_to_listing=self._on_cfg_jump_to_listing,
+            on_request_ghidra=self._start_ghidra_decompile,
+        )
+        self._update_studio_subview_style()
 
         # --- B) Welcome / Onboarding View (mostrata a primo impatto prima di aprire un file) ---
         self._build_welcome_overlay()
@@ -376,6 +429,27 @@ class LayoutMixin:
 
         reg_box = ttk.Frame(cpu_vsplit, style="Surface.TFrame")
         cpu_vsplit.add(reg_box, weight=3)
+
+        snap_bar = ttk.Frame(reg_box, style="Surface.TFrame", padding=(0, 0, 0, 4))
+        snap_bar.pack(fill="x")
+        self.btn_take_snap = ttk.Button(
+            snap_bar, text="📸 Snapshot", style="Chip.TButton", command=self._take_state_snapshot
+        )
+        self.btn_take_snap.pack(side="left", padx=(0, 4))
+        self.btn_diff_snap = ttk.Button(
+            snap_bar, text="🔀 Diff Stato", style="Chip.TButton", command=self._open_snapshot_diff_dialog
+        )
+        self.btn_diff_snap.pack(side="left", padx=(0, 4))
+        self.btn_clear_snap = ttk.Button(
+            snap_bar, text="✕", width=2, style="Chip.TButton", command=self._clear_state_snapshot
+        )
+        self.btn_clear_snap.pack(side="left", padx=(0, 6))
+        ttk.Label(
+            snap_bar,
+            textvariable=self.snap_status_var,
+            style="SurfaceMuted.TLabel",
+            font=("Monospace", 8),
+        ).pack(side="right")
 
         reg_tree_wrap = ttk.Frame(reg_box, style="Surface.TFrame")
         reg_tree_wrap.pack(fill="both", expand=True)
@@ -462,7 +536,7 @@ class LayoutMixin:
         self.c_text = scrolledtext.ScrolledText(
             c_code_frame,
             wrap="none",
-            font=("Monospace", self.static_font_size),
+            font=(get_mono_font_family(), self.static_font_size),
             bd=0,
             highlightthickness=1,
             state="disabled",
@@ -473,27 +547,66 @@ class LayoutMixin:
         self.c_text.bind("<Button-3>", self._on_c_code_right_click)
         self._set_c_placeholder()
 
-        # Scheda 3: Hex Dump RAM Interattivo
+        # Scheda 3: Hex Editor Ibrido (ELF Offline + RAM Live GDB)
         self.tab_dump_frame = ttk.Frame(self.top_right_nb, style="Surface.TFrame", padding=6)
-        self.top_right_nb.add(self.tab_dump_frame, text="🔢 Hex Dump")
+        self.top_right_nb.add(self.tab_dump_frame, text="🔢 Hex Editor")
 
-        dump_bar = ttk.Frame(self.tab_dump_frame, style="Surface.TFrame", padding=(0, 0, 0, 5))
+        dump_bar = ttk.Frame(self.tab_dump_frame, style="Surface.TFrame", padding=(0, 0, 0, 4))
         dump_bar.pack(fill="x")
         self.lbl_dump_addr = ttk.Label(dump_bar, text="Indirizzo / Reg:", style="SurfaceMuted.TLabel")
         self.lbl_dump_addr.pack(side="left", padx=(0, 4))
         d_ent = ttk.Entry(dump_bar, textvariable=self.dump_addr_var, width=14)
         d_ent.pack(side="left", padx=(0, 4))
-        d_ent.bind("<Return>", lambda _: self.refresh_all())
-        self.btn_inspect = ttk.Button(dump_bar, text="Ispeziona", style="Chip.TButton", command=self.refresh_all)
-        self.btn_inspect.pack(side="left", padx=(0, 6))
+        d_ent.bind("<Return>", lambda _: self._inspect_hex_dump())
+        self.btn_inspect = ttk.Button(dump_bar, text="Ispeziona", style="Chip.TButton", command=self._inspect_hex_dump)
+        self.btn_inspect.pack(side="left", padx=(0, 4))
+        self.btn_dump_prev = ttk.Button(
+            dump_bar, text="◀ -256", style="Chip.TButton", command=lambda: self._page_hex_dump(-256)
+        )
+        self.btn_dump_prev.pack(side="left", padx=1)
+        self.btn_dump_next = ttk.Button(
+            dump_bar, text="▶ +256", style="Chip.TButton", command=lambda: self._page_hex_dump(256)
+        )
+        self.btn_dump_next.pack(side="left", padx=(1, 6))
 
-        for preset_reg in ("$rsp", "$rbp", "$rdi", "$rsi", "$rip"):
+        self.lbl_dump_source = tk.Label(
+            dump_bar,
+            text="📘 ELF Offline",
+            font=("Sans", 8, "bold"),
+            bg=p["accent_soft"],
+            fg=p["accent_fg"],
+            padx=7,
+            pady=2,
+            highlightthickness=1,
+            highlightbackground=p["accent"],
+        )
+        self.lbl_dump_source.pack(side="right")
+
+        dump_bar2 = ttk.Frame(self.tab_dump_frame, style="Surface.TFrame", padding=(0, 0, 0, 5))
+        dump_bar2.pack(fill="x")
+        for preset_sec in (".rodata", ".data", ".text", "entry"):
             ttk.Button(
-                dump_bar,
+                dump_bar2,
+                text=preset_sec,
+                style="Chip.TButton",
+                command=lambda s=preset_sec: self._quick_inspect_dump(s),
+            ).pack(side="left", padx=1)
+        ttk.Label(dump_bar2, text="|", style="SurfaceMuted.TLabel").pack(side="left", padx=3)
+        for preset_reg in ("$rsp", "$rbp", "$rdi", "$rip"):
+            ttk.Button(
+                dump_bar2,
                 text=preset_reg,
                 style="Chip.TButton",
                 command=lambda r=preset_reg: self._quick_inspect_dump(r),
             ).pack(side="left", padx=1)
+
+        self.btn_hex_search = ttk.Button(
+            dump_bar2, text="🔍 AOB", style="Chip.TButton", command=self._search_hex_pattern
+        )
+        self.btn_hex_search.pack(side="right", padx=(2, 0))
+        self.hex_search_entry = ttk.Entry(dump_bar2, textvariable=self.hex_search_var, width=14)
+        self.hex_search_entry.pack(side="right", padx=(4, 2))
+        self.hex_search_entry.bind("<Return>", lambda _: self._search_hex_pattern())
 
         self.dump_text = scrolledtext.ScrolledText(
             self.tab_dump_frame,
@@ -508,13 +621,26 @@ class LayoutMixin:
         self.dump_text.pack(fill="both", expand=True)
         self.dump_text.bind("<ButtonRelease-1>", self._on_dump_selection_changed)
         self.dump_text.bind("<Button-3>", self._on_dump_right_click)
+
+        self.lbl_dump_inspector = tk.Label(
+            self.tab_dump_frame,
+            textvariable=self.dump_inspector_var,
+            font=("Monospace", 8),
+            bg=p["bg_header"],
+            fg=p["accent_fg"],
+            anchor="w",
+            padx=6,
+            pady=3,
+        )
+        self.lbl_dump_inspector.pack(fill="x", pady=(3, 0))
+
         self.lbl_hint_dump = ttk.Label(
             self.tab_dump_frame,
-            text="Seleziona byte Hex o ASCII + Click destro per modificare celle in RAM o evidenziare nel codice",
+            text="Seleziona byte Hex/ASCII + Click destro per modificare (RAM o ELF offline) o creare Watchpoint",
             style="SurfaceMuted.TLabel",
             font=("Sans", 8),
         )
-        self.lbl_hint_dump.pack(anchor="w", pady=(3, 0))
+        self.lbl_hint_dump.pack(anchor="w", pady=(2, 0))
 
         # Scheda 4: Info ELF & Checksec
         self.tab_elf_frame = ttk.Frame(self.top_right_nb, style="Surface.TFrame", padding=4)
@@ -566,6 +692,135 @@ class LayoutMixin:
         self.elf_sym_tree.column("name", width=185)
         self.elf_sym_tree.column("info", width=140)
         self.elf_sym_tree.pack(fill="both", expand=True)
+
+        # Scheda 5: Monitor Dedicato "Accessi Variabili" (Chi tocca, Quante volte, Cambio Valore)
+        self.tab_var_watch_frame = ttk.Frame(self.top_right_nb, style="Surface.TFrame", padding=6)
+        self.top_right_nb.add(self.tab_var_watch_frame, text="👁 Accessi Var")
+
+        self.var_alert_frame = tk.Frame(
+            self.tab_var_watch_frame,
+            bg=p["bg_header"],
+            highlightthickness=1,
+            highlightbackground=p["border"],
+            padx=8,
+            pady=5,
+        )
+        self.var_alert_frame.pack(fill="x", pady=(0, 6))
+        self.lbl_var_alert = tk.Label(
+            self.var_alert_frame,
+            textvariable=self.var_alert_var,
+            font=("Sans", 8, "bold"),
+            bg=p["bg_header"],
+            fg=p["text_muted"],
+            anchor="w",
+            justify="left",
+        )
+        self.lbl_var_alert.pack(fill="x")
+
+        vw_bar = ttk.Frame(self.tab_var_watch_frame, style="Surface.TFrame", padding=(0, 0, 0, 5))
+        vw_bar.pack(fill="x")
+        self.btn_vw_add = ttk.Button(
+            vw_bar, text="+ 👁 Watchpoint", style="Accent.TButton", command=self._open_watchpoint_dialog
+        )
+        self.btn_vw_add.pack(side="left", padx=(0, 4))
+        self.btn_vw_jump = ttk.Button(
+            vw_bar, text="↗ Vai", style="Chip.TButton", command=self._vw_jump_selected
+        )
+        self.btn_vw_jump.pack(side="left", padx=2)
+        self.btn_vw_bp = ttk.Button(
+            vw_bar, text="● BP", style="Chip.TButton", command=self._vw_bp_selected
+        )
+        self.btn_vw_bp.pack(side="left", padx=2)
+        self.btn_vw_nop = ttk.Button(
+            vw_bar, text="⊘ NOP", style="Chip.TButton", command=self._vw_nop_selected
+        )
+        self.btn_vw_nop.pack(side="left", padx=2)
+        self.btn_vw_clear = ttk.Button(
+            vw_bar, text="🧹 Pulisci", style="Chip.TButton", command=self._clear_var_access_tab
+        )
+        self.btn_vw_clear.pack(side="right", padx=(4, 0))
+        self.chk_var_autofocus = ttk.Checkbutton(
+            vw_bar,
+            text="Auto-apri",
+            style="Surface.TCheckbutton",
+            variable=self.var_auto_focus_var,
+        )
+        self.chk_var_autofocus.pack(side="right", padx=4)
+
+        vw_split = ttk.PanedWindow(self.tab_var_watch_frame, orient="vertical")
+        vw_split.pack(fill="both", expand=True)
+
+        vw_top = ttk.Frame(vw_split, style="Surface.TFrame")
+        vw_split.add(vw_top, weight=3)
+        self.lbl_vw_summary_hdr = ttk.Label(
+            vw_top,
+            text="CHI TOCCA LA VARIABILE & QUANTE VOLTE (Doppio click = salta all'istruzione)",
+            style="SurfaceMuted.TLabel",
+            font=("Sans", 8, "bold"),
+        )
+        self.lbl_vw_summary_hdr.pack(anchor="w", pady=(0, 3))
+
+        vw_sum_wrap = ttk.Frame(vw_top, style="Surface.TFrame")
+        vw_sum_wrap.pack(fill="both", expand=True)
+        self.var_summary_tree = ttk.Treeview(
+            vw_sum_wrap,
+            columns=("hits", "kind", "var", "change", "func", "addr", "asm"),
+            show="headings",
+            height=6,
+        )
+        for col, title, w, anc in (
+            ("hits", "Hit", 42, "center"),
+            ("kind", "Tipo", 76, "center"),
+            ("var", "Variabile", 110, "w"),
+            ("change", "Valore", 95, "w"),
+            ("func", "Funzione", 95, "w"),
+            ("addr", "Indirizzo", 92, "w"),
+            ("asm", "Istruzione", 180, "w"),
+        ):
+            self.var_summary_tree.heading(col, text=title)
+            self.var_summary_tree.column(col, width=w, anchor=anc)
+        vws_vs = ttk.Scrollbar(vw_sum_wrap, orient="vertical", command=self.var_summary_tree.yview)
+        self.var_summary_tree.configure(yscrollcommand=vws_vs.set)
+        self.var_summary_tree.pack(side="left", fill="both", expand=True)
+        vws_vs.pack(side="right", fill="y")
+        self.var_summary_tree.bind("<Double-1>", lambda _e: self._vw_jump_selected())
+
+        vw_bot = ttk.Frame(vw_split, style="Surface.TFrame", padding=(0, 4, 0, 0))
+        vw_split.add(vw_bot, weight=2)
+        self.lbl_vw_log_hdr = ttk.Label(
+            vw_bot,
+            text="CRONOLOGIA MODIFICHE / ACCESSI",
+            style="SurfaceMuted.TLabel",
+            font=("Sans", 8, "bold"),
+        )
+        self.lbl_vw_log_hdr.pack(anchor="w", pady=(0, 3))
+
+        vw_log_wrap = ttk.Frame(vw_bot, style="Surface.TFrame")
+        vw_log_wrap.pack(fill="both", expand=True)
+        self.var_log_tree = ttk.Treeview(
+            vw_log_wrap,
+            columns=("seq", "kind", "var", "change", "func", "addr"),
+            show="headings",
+            height=4,
+        )
+        for col, title, w, anc in (
+            ("seq", "#", 38, "center"),
+            ("kind", "Tipo", 76, "center"),
+            ("var", "Variabile", 115, "w"),
+            ("change", "Cambio Valore", 115, "w"),
+            ("func", "Funzione", 105, "w"),
+            ("addr", "Indirizzo", 95, "w"),
+        ):
+            self.var_log_tree.heading(col, text=title)
+            self.var_log_tree.column(col, width=w, anchor=anc)
+        vwl_vs = ttk.Scrollbar(vw_log_wrap, orient="vertical", command=self.var_log_tree.yview)
+        self.var_log_tree.configure(yscrollcommand=vwl_vs.set)
+        self.var_log_tree.pack(side="left", fill="both", expand=True)
+        vwl_vs.pack(side="right", fill="y")
+        self.var_log_tree.bind("<Double-1>", lambda _e: self._vw_jump_from_log())
+
+        # Tab 6: Editor & Ispettore Struct C personalizzate
+        self._build_structs_tab()
 
         # ==================================================================
         # 3. DOCK INFERIORE A LARGHEZZA PIENA (Terminale, GDB, Stringhe/PLT, Patch, BP, Stack)
@@ -758,18 +1013,24 @@ class LayoutMixin:
         self.btn_save_reset = ttk.Button(saves_btns, text="↺ Reset Tutte", command=self._reset_all_patches)
         self.btn_save_reset.pack(side="right")
 
-        # Dock 5: Gestione Breakpoint
+        # Dock 5: Gestione Breakpoint & Watchpoint (Offline + Live GDB)
         self.tab_bp_frame = ttk.Frame(self.right_nb, style="Surface.TFrame", padding=6)
-        self.right_nb.add(self.tab_bp_frame, text="🔴 Breakpoint")
+        self.right_nb.add(self.tab_bp_frame, text="🔴 Breakpoint & Watchpoint")
 
         bp_wrap = ttk.Frame(self.tab_bp_frame, style="Surface.TFrame")
         bp_wrap.pack(fill="both", expand=True)
-        self.bp_tree = ttk.Treeview(bp_wrap, columns=("num", "enb", "addr", "what"), show="headings", height=5)
+        self.bp_tree = ttk.Treeview(
+            bp_wrap,
+            columns=("num", "kind", "enb", "addr", "what"),
+            show="headings",
+            height=5,
+        )
         for c, h, w in [
-            ("num", "ID", 55),
-            ("enb", "Stato", 90),
-            ("addr", "Indirizzo RAM", 160),
-            ("what", "Funzione / Posizione", 420),
+            ("num", "ID", 52),
+            ("kind", "Tipo", 96),
+            ("enb", "Stato", 92),
+            ("addr", "Indirizzo / Expr", 155),
+            ("what", "Funzione / Posizione / Nota", 360),
         ]:
             self.bp_tree.heading(c, text=h)
             self.bp_tree.column(c, width=w)
@@ -781,6 +1042,13 @@ class LayoutMixin:
 
         bp_btns = ttk.Frame(self.tab_bp_frame, style="Surface.TFrame", padding=(0, 6, 0, 0))
         bp_btns.pack(fill="x")
+        self.btn_add_wp = ttk.Button(
+            bp_btns,
+            text="+ 👁 Watchpoint",
+            style="Accent.TButton",
+            command=self._open_watchpoint_dialog,
+        )
+        self.btn_add_wp.pack(side="left", padx=(0, 6))
         self.btn_bp_en = ttk.Button(bp_btns, text="✓ Abilita", command=lambda: self._manage_bp("enable"))
         self.btn_bp_en.pack(side="left", padx=(0, 4))
         self.btn_bp_dis = ttk.Button(bp_btns, text="⏸ Disabilita", command=lambda: self._manage_bp("disable"))
@@ -789,7 +1057,7 @@ class LayoutMixin:
         self.btn_bp_del.pack(side="left", padx=4)
         self.lbl_hint_bp = ttk.Label(
             bp_btns,
-            text="Suggerimento: premi F2 su qualsiasi riga del codice per attivare/rimuovere un breakpoint",
+            text="F2 = Breakpoint su codice  •  + Watchpoint = intercetta scrittura/lettura memoria (anche offline)",
             style="SurfaceMuted.TLabel",
             font=("Sans", 8),
         )
@@ -849,6 +1117,9 @@ class LayoutMixin:
             pady=4,
         )
         self.disas_text.pack(fill="both", expand=True)
+
+        # Dock 8 & 9: Scanner di Memoria Live + Console Python integrata
+        self._build_scanner_and_console_tabs()
 
         # ==================================================================
         # 4. STATUS FOOTER PIATTO MODERNO
@@ -1002,16 +1273,19 @@ class LayoutMixin:
     def _quick_inspect_dump(self, expr: str):
         self.dump_addr_var.set(expr)
         self._focus_hexdump_tab()
-        if self.gdb.alive and self.program_running:
-            self.refresh_all()
+        self._inspect_hex_dump(expr)
 
     def _on_bp_tree_double_click(self, _e):
         sel = self.bp_tree.selection()
         if not sel:
             return
         vals = self.bp_tree.item(sel[0], "values")
-        if len(vals) >= 3 and str(vals[2]).startswith("0x"):
-            self._jump_or_load_map_address(vals[2])
+        addr_col = str(vals[3]) if len(vals) >= 4 else ""
+        if addr_col.startswith("0x"):
+            if len(vals) >= 2 and "👁" in str(vals[1]):
+                self._quick_inspect_dump(addr_col)
+            else:
+                self._jump_or_load_map_address(addr_col)
 
     def _insert_gdb_command_from_catalog(self, cmd_str: str):
         self.manual_cmd_var.set(cmd_str)
@@ -1031,7 +1305,8 @@ class LayoutMixin:
         else:
             p_txt = f"🩹 {pm_lbl}"
 
-        n_bps = len(self.active_bp_addrs) or len(getattr(self, "pending_bp_static", ()))
+        n_wps = len(self.project_db.watchpoints) if hasattr(self, "project_db") else 0
+        n_bps = (len(self.active_bp_addrs) or len(getattr(self, "pending_bp_static", ()))) + n_wps
         bp_txt = f"🔴 {t('tab_bp')} ({n_bps})" if n_bps else f"🔴 {t('tab_bp')}"
 
         try:
@@ -1048,7 +1323,7 @@ class LayoutMixin:
         has_bin = bool(self.binary_path)
         exec_state = "normal" if has_bin else "disabled"
 
-        for btn in (self.btn_restart, self.btn_continue, self.btn_nexti, self.btn_stepi):
+        for btn in (self.btn_restart, self.btn_continue, self.btn_pause, self.btn_nexti, self.btn_stepi):
             btn.config(state=exec_state)
         for _qk, qbtn in getattr(self, "quick_action_btns", ()):
             qbtn.config(state=exec_state)
@@ -1111,7 +1386,8 @@ class LayoutMixin:
         self.lbl_func.config(text=t("lbl_func"))
         self.btn_find.config(text=f"🔍 {t('btn_find')}")
         self.btn_goto.config(text=f"{t('btn_goto')} [Ctrl+G]")
-        self.chk_follow_rip.config(text=t("chk_follow_rip"))
+        if hasattr(self, "chk_follow_rip"):
+            self.chk_follow_rip.config(text=t("chk_follow_rip"))
         self.lbl_funcs_hdr.config(text=t("lbl_funcs_hdr"))
 
         for q_key, q_btn in getattr(self, "quick_action_btns", ()):
@@ -1131,6 +1407,13 @@ class LayoutMixin:
         self.top_right_nb.tab(self.tab_c_frame, text=f"🧬 {t('tab_c_code')}")
         self.top_right_nb.tab(self.tab_dump_frame, text=f"🔢 {t('tab_dump')}")
         self.top_right_nb.tab(self.tab_elf_frame, text=f"🛡 {t('tab_elf_info')}")
+        if hasattr(self, "tab_var_watch_frame"):
+            n_ev = len(getattr(self, "var_access_events", ()))
+            vw_base = t("tab_var_watch")
+            self.top_right_nb.tab(
+                self.tab_var_watch_frame,
+                text=f"👁 {vw_base} ({n_ev})" if n_ev else f"👁 {vw_base}",
+            )
 
         self.elf_nb.tab(self.elf_sec_tab, text=t("subtab_checksec"))
         self.elf_nb.tab(self.elf_sect_tab, text=t("subtab_sections"))
@@ -1141,6 +1424,7 @@ class LayoutMixin:
         self.right_nb.tab(self.tab_str_frame, text=f"🔤 {t('tab_strings')} & PLT")
         self.right_nb.tab(self.tab_bt_frame, text=f"📚 {t('tab_bt_map')}")
         self.right_nb.tab(self.tab_live_rip_frame, text=f"⚡ {t('tab_live_rip')}")
+        self._apply_tools_language()
         self._update_dock_badges()
 
         self.str_imp_nb.tab(self.str_sub_tab, text=t("subtab_rodata"))
@@ -1205,9 +1489,12 @@ class LayoutMixin:
         self.saves_tree.heading("label", text=t("col_patch_note"))
         self.saves_tree.heading("diff", text=t("col_patch_diff"))
 
+        self.bp_tree.heading("kind", text=t("col_kind"))
         self.bp_tree.heading("enb", text=t("col_state"))
         self.bp_tree.heading("addr", text=t("col_addr"))
         self.bp_tree.heading("what", text=t("col_bp_pos"))
+        if hasattr(self, "btn_add_wp"):
+            self.btn_add_wp.config(text=t("btn_add_wp"))
 
         self.bt_tree.heading("addr", text=t("col_bt_ret"))
         self.bt_tree.heading("func", text=t("col_func"))
@@ -1223,6 +1510,8 @@ class LayoutMixin:
         if "bp_here" in ci:
             self.ctx_menu.entryconfig(ci["bp_here"], label=f"{t('ctx_bp_here')} [F2]")
             self.ctx_menu.entryconfig(ci["bp_next"], label=t("ctx_bp_next"))
+            if "wp_here" in ci:
+                self.ctx_menu.entryconfig(ci["wp_here"], label=t("ctx_add_wp"))
             self.ctx_menu.entryconfig(ci["go_true"], label=t("ctx_go_true"))
             self.ctx_menu.entryconfig(ci["go_false"], label=t("ctx_go_false"))
             self.ctx_menu.entryconfig(
@@ -1237,11 +1526,17 @@ class LayoutMixin:
             self.ctx_menu.entryconfig(ci["patch"], label=t("ctx_patch_asm"))
             self.ctx_menu.entryconfig(ci["nop"], label=t("ctx_nop"))
             self.ctx_menu.entryconfig(ci["xrefs"], label=t("ctx_xrefs"))
+            if "who_touches" in ci:
+                self.ctx_menu.entryconfig(ci["who_touches"], label=t("ctx_who_touches"))
 
         self.reg_menu.entryconfig(0, label=t("ctx_go_dump"))
         self.reg_menu.entryconfig(1, label=t("ctx_edit_reg"))
+        self.reg_menu.entryconfig(2, label=t("ctx_add_wp"))
+        self.reg_menu.entryconfig(3, label=t("ctx_who_touches"))
         self.dump_menu.entryconfig(0, label=t("ctx_edit_ram"))
-        self.dump_menu.entryconfig(1, label=t("ctx_hl_code"))
+        self.dump_menu.entryconfig(1, label=t("ctx_add_wp"))
+        self.dump_menu.entryconfig(2, label=t("ctx_who_touches"))
+        self.dump_menu.entryconfig(3, label=t("ctx_hl_code"))
         self.c_func_menu.entryconfig(0, label=t("ctx_rename_any"))
         self.c_func_menu.entryconfig(1, label=t("ctx_xrefs"))
         self.str_menu.entryconfig(0, label=t("ctx_xrefs"))
@@ -1250,12 +1545,22 @@ class LayoutMixin:
         self.imp_menu.entryconfig(0, label=t("ctx_xrefs"))
         self.imp_menu.entryconfig(1, label=t("ctx_jump_plt"))
         self.imp_menu.entryconfig(2, label=f"{t('ctx_bp_here')} [F2]")
-        self.c_code_menu.entryconfig(0, label=t("ctx_rename_any"))
+        self.c_code_menu.entryconfig(0, label=t("ctx_who_touches"))
+        self.c_code_menu.entryconfig(1, label=t("ctx_xrefs"))
+        self.c_code_menu.entryconfig(2, label=t("ctx_add_wp"))
+        self.c_code_menu.entryconfig(4, label=t("ctx_rename_any"))
         self.func_side_menu.entryconfig(0, label=t("ctx_rename_any"))
         self.func_side_menu.entryconfig(1, label=t("ctx_xrefs"))
-        self.func_side_menu.entryconfig(3, label=f"{t('ctx_bp_here')} [F2]")
-        self.func_side_menu.entryconfig(4, label=t("ctx_go_dyn"))
-        self.func_side_menu.entryconfig(5, label=t("ctx_go_dump"))
+        self.func_side_menu.entryconfig(2, label=t("ctx_open_cfg"))
+        self.func_side_menu.entryconfig(4, label=f"{t('ctx_bp_here')} [F2]")
+        self.func_side_menu.entryconfig(5, label=t("ctx_go_dyn"))
+        self.func_side_menu.entryconfig(6, label=t("ctx_go_dump"))
+
+        self.btn_studio_disasm.config(text=t("btn_view_disasm"))
+        self.btn_studio_cfg.config(text=t("btn_view_cfg"))
+        if hasattr(self, "cfg_view"):
+            self.cfg_view.apply_language(self.tr)
+        self._update_studio_subview_style()
 
         if not self.program_running and not self.binary_path:
             self.entry_var.set(t("no_binary"))
@@ -1330,7 +1635,7 @@ class LayoutMixin:
             insertbackground=p["text_main"],
             selectbackground=p["accent"],
             selectforeground="#FFFFFF",
-            font=("Monospace", self.static_font_size),
+            font=(get_mono_font_family(), self.static_font_size),
         )
         for w in (self.disas_text, self.c_text, self.dump_text, self.stack_text):
             w.config(
@@ -1355,12 +1660,18 @@ class LayoutMixin:
             highlightbackground=p["border"],
             highlightcolor=p["orange"],
         )
-        self.console_text.tag_configure("sys", foreground="#60A5FA", font=("Monospace", 9, "bold"))
-        self.console_text.tag_configure("err", foreground="#FB923C", font=("Monospace", 9, "bold"))
+        mono = get_mono_font_family()
+        self.console_text.tag_configure("sys", foreground="#60A5FA", font=(mono, 9, "bold"))
+        self.console_text.tag_configure("err", foreground="#FB923C", font=(mono, 9, "bold"))
 
         self.disasm_view.font_size = self.static_font_size
         self.disasm_view.theme_name = self.theme_name
-        self.c_text.config(font=("Monospace", self.static_font_size))
+        self.static_text.config(font=(mono, self.static_font_size))
+        self.dump_text.config(font=(mono, 9))
+        self.prog_io_text.config(font=(mono, 9))
+        self.console_text.config(font=(mono, 9))
+        self.disas_text.config(font=(mono, 9))
+        self.c_text.config(font=(mono, self.static_font_size))
         configure_asm_tags(self.static_text, self.static_font_size, self.theme_name)
         configure_asm_tags(self.disas_text, 9, self.theme_name)
         configure_c_tags(self.c_text, self.static_font_size, self.theme_name)
@@ -1374,6 +1685,26 @@ class LayoutMixin:
         self.flags_bar.apply_theme(self.theme_name)
 
         self._update_mode_switch_style()
+        self._update_studio_subview_style()
+        if hasattr(self, "code_view_stack"):
+            self.code_view_stack.config(bg=p["bg_surface"])
+        if hasattr(self, "cfg_view"):
+            self.cfg_view.apply_theme(self.theme_name, self.static_font_size)
+        if hasattr(self, "lbl_dump_inspector"):
+            self.lbl_dump_inspector.config(bg=p["bg_header"], fg=p["accent_fg"])
+        if hasattr(self, "var_alert_frame") and not getattr(self, "var_access_events", ()):
+            self.var_alert_frame.config(bg=p["bg_header"], highlightbackground=p["border"])
+            self.lbl_var_alert.config(bg=p["bg_header"], fg=p["text_muted"])
+        if hasattr(self, "_set_dump_source_badge"):
+            self._set_dump_source_badge(bool(self.gdb.alive and self.program_running))
+        self.dump_text.tag_configure("hex_patched", background=p["patch_bg"], foreground=p["patch_fg"])
+        if hasattr(self, "reg_tree"):
+            self.reg_tree.tag_configure("reg_changed", background=p["orange_soft"], foreground=p["orange_fg"])
+        if hasattr(self, "func_tree"):
+            self.func_tree.tag_configure("data_hdr", background=p["bg_elevated"], foreground=p["accent_fg"])
+            self.func_tree.tag_configure("data_ptr", foreground=p["orange_fg"])
+            self.func_tree.tag_configure("data_item", foreground=p["user_cmt_fg"])
+        self._apply_tools_theme(p)
         self._refresh_control_states()
         if self.disasm_view.rows:
             self.disasm_view.refresh_viewport()
@@ -1390,6 +1721,7 @@ class LayoutMixin:
 
         _add_ctx("bp_here", "● Toggle Breakpoint qui [F2]", self._ctx_bp_here)
         _add_ctx("bp_next", "⏭ Piazza Breakpoint su Successiva (+1)", self._ctx_bp_next)
+        _add_ctx("wp_here", "👁 Aggiungi Watchpoint su indirizzo", self._ctx_watchpoint_here)
         self.ctx_menu.add_separator()
         _add_ctx("go_true", "↗ Vai a Ramo VERO / Call", self._ctx_go_true)
         _add_ctx("go_false", "↓ Vai a Ramo FALSO (+1)", self._ctx_go_false)
@@ -1406,13 +1738,18 @@ class LayoutMixin:
         _add_ctx("nop", "⊘ Sostituisci con NOP (0x90)", self._ctx_nop_instruction)
         self.ctx_menu.add_separator()
         _add_ctx("xrefs", "🔍 Trova Xrefs (riferimenti incrociati) [X]", self._ctx_xrefs_from_map)
+        _add_ctx("who_touches", "🔎 Chi tocca questa variabile?", self._ctx_who_touches_from_code)
 
         self.reg_menu = tk.Menu(self.root, tearoff=0)
         self.reg_menu.add_command(label="🔍 Segui questo indirizzo nell'Hex Dump", command=self._ctx_follow_reg_in_dump)
         self.reg_menu.add_command(label="✏ Modifica valore registro", command=lambda: self._on_edit_register(None))
+        self.reg_menu.add_command(label="👁 Aggiungi Watchpoint su indirizzo", command=self._ctx_watchpoint_from_reg)
+        self.reg_menu.add_command(label="🔎 Chi tocca questa variabile?", command=self._ctx_who_touches_from_reg)
 
         self.dump_menu = tk.Menu(self.root, tearoff=0)
-        self.dump_menu.add_command(label="✏ Modifica celle in RAM", command=self._ctx_edit_dump_cells)
+        self.dump_menu.add_command(label="✏ Modifica celle (RAM / ELF Offline)", command=self._ctx_edit_dump_cells)
+        self.dump_menu.add_command(label="👁 Aggiungi Watchpoint su indirizzo", command=self._ctx_watchpoint_from_dump)
+        self.dump_menu.add_command(label="🔎 Chi tocca questa variabile?", command=self._ctx_who_touches_from_dump)
         self.dump_menu.add_command(label="🎯 Evidenzia indirizzo nel codice", command=self._ctx_highlight_dump_in_code)
 
         self.c_func_menu = tk.Menu(self.root, tearoff=0)
@@ -1430,11 +1767,16 @@ class LayoutMixin:
         self.imp_menu.add_command(label="● Toggle Breakpoint su stub PLT [F2]", command=self._ctx_bp_import_plt)
 
         self.c_code_menu = tk.Menu(self.root, tearoff=0)
+        self.c_code_menu.add_command(label="🔎 Chi tocca questa variabile?", command=self._ctx_c_symbol_who_touches)
+        self.c_code_menu.add_command(label="🔍 Trova Xrefs a questo simbolo [X]", command=self._ctx_c_symbol_xrefs)
+        self.c_code_menu.add_command(label="👁 Aggiungi Watchpoint su variabile", command=self._ctx_c_symbol_watchpoint)
+        self.c_code_menu.add_separator()
         self.c_code_menu.add_command(label="✏ Rinomina simbolo / variabile (C + GDB) [N]", command=self._ctx_rename_c_symbol)
 
         self.func_side_menu = tk.Menu(self.root, tearoff=0)
         self.func_side_menu.add_command(label="✏ Rinomina funzione [N]", command=self._ctx_rename_sidebar_func)
         self.func_side_menu.add_command(label="🔍 Trova Xrefs a questa funzione [X]", command=self._ctx_xrefs_sidebar_func)
+        self.func_side_menu.add_command(label="🕸 Apri Grafo CFG [Spazio]", command=self._ctx_open_sidebar_func_cfg)
         self.func_side_menu.add_separator()
         self.func_side_menu.add_command(label="● Toggle Breakpoint all'ingresso [F2]", command=self._ctx_bp_sidebar_func)
         self.func_side_menu.add_command(label="⚡ Vai a funzione in Vista Dinamica", command=self._ctx_sidebar_func_to_dynamic)
@@ -1459,8 +1801,10 @@ class LayoutMixin:
         self.root.bind("<F11>", lambda _: self._toggle_fullscreen())
         self.root.bind("<Escape>", lambda _: self._exit_fullscreen())
         self.root.bind("<F8>", lambda _: self._cmd_nexti())
+        self.root.bind("<Shift-F8>", lambda _: self._cmd_finish())
         self.root.bind("<F7>", lambda _: self._cmd_stepi())
         self.root.bind("<F9>", lambda _: self._cmd_continue())
+        self.root.bind("<F6>", lambda _: self._cmd_pause())
         self.root.bind("<F2>", lambda _: self._shortcut_toggle_bp())
         self.root.bind("<Control-f>", lambda _: self.search_entry.focus_set())
         self.root.bind("<Control-g>", lambda _: self._goto_address_dialog())
@@ -1469,6 +1813,84 @@ class LayoutMixin:
         self.root.bind("<semicolon>", lambda _: None if self._is_typing_focus() else self._shortcut_comment())
         self.root.bind("<Key-x>", lambda _: None if self._is_typing_focus() else self._shortcut_xrefs())
         self.root.bind("<Key-X>", lambda _: None if self._is_typing_focus() else self._shortcut_xrefs())
+        self.root.bind("<space>", self._on_space_shortcut)
+
+    def _on_space_shortcut(self, _e):
+        if self._is_typing_focus() or not self.binary_path:
+            return None
+        w = self.root.focus_get()
+        if w is getattr(self, "saves_tree", None):
+            return None
+        if isinstance(w, (tk.Button, ttk.Button, ttk.Checkbutton, ttk.Radiobutton)):
+            return None
+        self._toggle_studio_subview()
+        return "break"
+
+    def _studio_navigate_back(self):
+        if getattr(self, "studio_subview", "disasm") == "cfg" and hasattr(self, "cfg_view"):
+            self.cfg_view.navigate_back()
+        else:
+            self.disasm_view.navigate_back()
+
+    def _update_studio_subview_style(self):
+        if not hasattr(self, "btn_studio_disasm"):
+            return
+        p = self.palette
+        is_cfg = getattr(self, "studio_subview", "disasm") == "cfg"
+        self.studio_view_seg.config(bg=p["bg_elevated"], highlightbackground=p["border_strong"])
+        if not is_cfg:
+            self.btn_studio_disasm.config(
+                bg=p["accent"],
+                fg="#FFFFFF",
+                activebackground=p["accent_hover"],
+                activeforeground="#FFFFFF",
+            )
+            self.btn_studio_cfg.config(
+                bg=p["bg_elevated"],
+                fg=p["text_muted"],
+                activebackground=p["btn_active"],
+                activeforeground=p["text_main"],
+            )
+        else:
+            self.btn_studio_disasm.config(
+                bg=p["bg_elevated"],
+                fg=p["text_muted"],
+                activebackground=p["btn_active"],
+                activeforeground=p["text_main"],
+            )
+            self.btn_studio_cfg.config(
+                bg=p["accent"],
+                fg="#FFFFFF",
+                activebackground=p["accent_hover"],
+                activeforeground="#FFFFFF",
+            )
+
+    def _set_studio_subview(self, subview: str):
+        if subview not in ("disasm", "cfg"):
+            return
+        prev = getattr(self, "studio_subview", "disasm")
+        self.studio_subview = subview
+        self._update_studio_subview_style()
+        if subview == "cfg":
+            self.disasm_view.pack_forget()
+            self.cfg_view.pack(fill="both", expand=True)
+            if hasattr(self, "_refresh_cfg_view"):
+                target_fn = self._resolve_active_cfg_func_addr()
+                self._refresh_cfg_view(
+                    func_addr=target_fn,
+                    preserve_camera=(prev == "cfg"),
+                    push_history=False,
+                )
+            self.cfg_view.canvas.focus_set()
+        else:
+            self.cfg_view.pack_forget()
+            self.disasm_view.pack(fill="both", expand=True)
+            self.disasm_view.refresh_viewport()
+            self.disasm_view.text.focus_set()
+
+    def _toggle_studio_subview(self):
+        nxt = "cfg" if getattr(self, "studio_subview", "disasm") == "disasm" else "disasm"
+        self._set_studio_subview(nxt)
 
     def _toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
@@ -1485,12 +1907,15 @@ class LayoutMixin:
             return
         self.static_font_size = new_size
         self.config.set("font_size", new_size)
-        self.static_text.config(font=("Monospace", self.static_font_size))
+        mono = get_mono_font_family()
+        self.static_text.config(font=(mono, self.static_font_size))
         self.disasm_view.font_size = self.static_font_size
-        self.c_text.config(font=("Monospace", self.static_font_size))
+        self.c_text.config(font=(mono, self.static_font_size))
         configure_asm_tags(self.static_text, self.static_font_size, self.theme_name)
         configure_c_tags(self.c_text, self.static_font_size, self.theme_name)
         self.disasm_view.refresh_viewport()
+        if hasattr(self, "cfg_view"):
+            self.cfg_view.apply_theme(self.theme_name, self.static_font_size)
 
     def _toggle_func_sidebar(self):
         if self.sidebar_visible:

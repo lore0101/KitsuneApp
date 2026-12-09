@@ -3,8 +3,8 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
-from ghidra_engine import GhidraDecompiler
-from theme import highlight_asm_line, highlight_c_code
+from ghidra_backend import GhidraDecompiler
+from ui.theme import highlight_asm_line, highlight_c_code
 
 
 class GhidraMixin:
@@ -81,12 +81,19 @@ class GhidraMixin:
         else:
             messagebox.showerror("Ghidra non trovato", "In questa cartella non esiste 'support/analyzeHeadless'.")
 
-    def _start_ghidra_decompile(self):
+    def _start_ghidra_decompile(self, force_refresh: bool = False):
         if not self.binary_path:
             messagebox.showwarning("Nessun binario", "Carica prima un file binario.")
             return
         if self.decompiling:
             return
+
+        if not force_refresh:
+            cached = GhidraDecompiler.load_cached(self.binary_path, self.config.conf_dir)
+            if cached is not None:
+                self._on_ghidra_done(True, cached, from_cache=True)
+                return
+
         if not self.ghidra_headless_path:
             self._pick_ghidra_dir()
             if not self.ghidra_headless_path:
@@ -94,55 +101,127 @@ class GhidraMixin:
 
         self.decompiling = True
         self.btn_decompile.config(state="disabled")
-        self.status_var.set("Decompilazione C con Ghidra in corso in background...")
-        self._render_c_raw("// Decompilazione Ghidra in corso...\n// Puoi continuare a usare GDB nel frattempo.\n")
+        if hasattr(self, "cfg_view") and self.cfg_view is not None:
+            self.cfg_view.set_ghidra_busy(True)
+        self.status_var.set("Analisi CFG + Decompilazione C con Ghidra in corso in background...")
+        self._render_c_raw("// Analisi CFG + Decompilazione Ghidra in corso...\n// Puoi continuare a usare GDB e il Grafo CFG statico nel frattempo.\n")
 
         timeout_sec = int(self.config.get("ghidra_timeout", 120))
         threading.Thread(
             target=self._ghidra_worker,
-            args=(self.binary_path, self.ghidra_headless_path, self.is_pie, timeout_sec),
+            args=(self.binary_path, self.ghidra_headless_path, self.is_pie, timeout_sec, force_refresh),
             daemon=True,
             name="Ghidra-Worker",
         ).start()
 
-    def _ghidra_worker(self, bin_path: str, headless_bin: str, is_pie: bool, timeout_sec: int):
-        ok, payload = GhidraDecompiler.decompile_binary(bin_path, headless_bin, is_pie=is_pie, timeout=timeout_sec)
-        self.root.after(0, self._on_ghidra_done, ok, payload)
+    def _ghidra_worker(
+        self,
+        bin_path: str,
+        headless_bin: str,
+        is_pie: bool,
+        timeout_sec: int,
+        force_refresh: bool = False,
+    ):
+        ok, payload = GhidraDecompiler.decompile_binary(
+            bin_path,
+            headless_bin,
+            is_pie=is_pie,
+            timeout=timeout_sec,
+            cache_dir=self.config.conf_dir,
+            force_refresh=force_refresh,
+        )
+        self.root.after(0, self._on_ghidra_done, ok, payload, False)
 
-    def _on_ghidra_done(self, ok: bool, payload):
+    @staticmethod
+    def normalize_ghidra_functions(payload: list[dict]) -> list[dict]:
+        normalized = []
+        for fn in payload:
+            rs_int = int(fn["rel_start"], 16) if isinstance(fn["rel_start"], str) else int(fn["rel_start"])
+            re_int = int(fn["rel_end"], 16) if isinstance(fn["rel_end"], str) else int(fn["rel_end"])
+            rs = hex(rs_int)
+            re_hex = hex(re_int)
+            norm_lines = []
+            for lo in fn.get("lines", []):
+                addrs = []
+                for x in lo.get("a", []):
+                    try:
+                        addrs.append(hex(int(x, 16) if isinstance(x, str) else int(x)))
+                    except (ValueError, TypeError):
+                        continue
+                norm_lines.append({"t": lo.get("t", ""), "a": addrs})
+
+            norm_blocks = []
+            for blk in fn.get("blocks", []):
+                try:
+                    b_start = int(blk["start"], 16) if isinstance(blk["start"], str) else int(blk["start"])
+                    b_end = int(blk["end"], 16) if isinstance(blk["end"], str) else int(blk["end"])
+                except (KeyError, ValueError, TypeError):
+                    continue
+                succs = []
+                for s in blk.get("succs", []):
+                    try:
+                        to_int = int(s["to"], 16) if isinstance(s["to"], str) else int(s["to"])
+                    except (KeyError, ValueError, TypeError):
+                        continue
+                    kind = s.get("kind", "jmp")
+                    if kind not in ("true", "false", "jmp"):
+                        kind = "jmp"
+                    succs.append({"to": to_int, "kind": kind})
+                norm_blocks.append({"start": b_start, "end": b_end, "succs": succs})
+
+            normalized.append({
+                "name": fn["name"],
+                "rel_start": rs,
+                "rel_end": re_hex,
+                "rel_start_int": rs_int,
+                "rel_end_int": re_int,
+                "lines": norm_lines,
+                "blocks": norm_blocks,
+            })
+        normalized.sort(key=lambda x: x["rel_start_int"])
+        return normalized
+
+    def _try_autoload_ghidra_cache(self, binary_path: str) -> bool:
+        cached = GhidraDecompiler.load_cached(binary_path, self.config.conf_dir)
+        if cached is None:
+            return False
+        self._on_ghidra_done(True, cached, from_cache=True)
+        return True
+
+    def find_ghidra_func_for_addr(self, static_addr: int | None) -> dict | None:
+        if static_addr is None or not self.c_functions:
+            return None
+        for fn in self.c_functions:
+            if fn["rel_start_int"] == static_addr:
+                return fn
+        for fn in self.c_functions:
+            if fn["rel_start_int"] <= static_addr <= fn["rel_end_int"]:
+                return fn
+        return None
+
+    def _on_ghidra_done(self, ok: bool, payload, from_cache: bool = False):
         self.decompiling = False
         self.btn_decompile.config(state="normal")
+        if hasattr(self, "cfg_view") and self.cfg_view is not None:
+            self.cfg_view.set_ghidra_busy(False)
         if not ok:
             self._render_c_raw(f"// ERRORE GHIDRA:\n// {payload}\n")
             self.status_var.set("Errore durante la decompilazione Ghidra.")
             return
 
-        self.c_functions = []
-        for fn in payload:
-            rs = hex(int(fn["rel_start"], 16))
-            re_hex = hex(int(fn["rel_end"], 16))
-            norm_lines = [
-                {"t": lo.get("t", ""), "a": [hex(int(x, 16)) for x in lo.get("a", [])]}
-                for lo in fn.get("lines", [])
-            ]
-            self.c_functions.append({
-                "name": fn["name"],
-                "rel_start": rs,
-                "rel_end": re_hex,
-                "rel_start_int": int(rs, 16),
-                "rel_end_int": int(re_hex, 16),
-                "lines": norm_lines,
-            })
-
-        self.c_functions.sort(key=lambda x: x["rel_start_int"])
+        self.c_functions = self.normalize_ghidra_functions(payload)
         self._populate_c_func_tree()
-        self.status_var.set(f"Ghidra completato: {len(self.c_functions)} funzioni decompilate in C.")
+        src_tag = "cache disco" if from_cache else "Ghidra Headless"
+        self.status_var.set(f"Ghidra pronto ({src_tag}): {len(self.c_functions)} funzioni C + CFG.")
 
         if not self._sync_c_view_with_rip() and self.c_functions:
             main_idx = next((i for i, f in enumerate(self.c_functions) if f["name"] == "main"), 0)
             self.c_func_tree.selection_set(str(main_idx))
             self.c_func_tree.see(str(main_idx))
             self._render_c_function(self.c_functions[main_idx])
+
+        if hasattr(self, "_refresh_cfg_view"):
+            self._refresh_cfg_view(preserve_camera=True)
 
     def _on_c_func_tree_select(self, _e):
         sel = self.c_func_tree.selection()
@@ -190,6 +269,8 @@ class GhidraMixin:
             self._render_saves_table()
         if hasattr(self, "_render_imports_table"):
             self._render_imports_table()
+        if hasattr(self, "_refresh_cfg_view"):
+            self._refresh_cfg_view(preserve_camera=True)
 
     def _on_c_func_right_click(self, e):
         row = self.c_func_tree.identify_row(e.y)
@@ -231,13 +312,267 @@ class GhidraMixin:
                 return m.group(0)
         return ""
 
+    def _resolve_c_symbol_target(self, sym: str, click_line_1based: int | None = None) -> dict:
+        """
+        Risolve un simbolo/variabile cliccato nel Codice C di Ghidra verso:
+        - funzione (static_addr)
+        - variabile globale ELF/PE (static_addr tramite DAT_*, simboli ELF, o indirizzi ASM della riga C)
+        - variabile locale di stack (func_addr + stack_key tramite istruzioni ASM della riga C)
+        - fallback C-only (occorrenze testuali nel decompilato Ghidra)
+        """
+        orig_var = self.symbols.resolve_original_var(sym)
+        orig_func = self.symbols.resolve_original_func(sym)
+        res = {
+            "sym": sym,
+            "orig_name": orig_var,
+            "kind": "c_only",
+            "static_addr": None,
+            "func_addr": None,
+            "stack_key": None,
+        }
+
+        # 1. Funzione (in StaticProgram, Import o c_functions)
+        if self.static_prog:
+            for cand in (orig_func, sym):
+                if cand in self.static_prog.func_addr_by_orig_name:
+                    res["kind"] = "func"
+                    res["static_addr"] = self.static_prog.func_addr_by_orig_name[cand]
+                    res["orig_name"] = cand
+                    return res
+                if cand in self.static_prog.imports_by_name:
+                    imp = self.static_prog.imports_by_name[cand]
+                    res["kind"] = "func"
+                    res["static_addr"] = imp.plt_addr if imp.plt_addr is not None else imp.got_addr
+                    res["orig_name"] = imp.name
+                    return res
+        for fn in self.c_functions:
+            if fn["name"] in (orig_func, sym):
+                res["kind"] = "func"
+                res["static_addr"] = fn["rel_start_int"]
+                res["orig_name"] = fn["name"]
+                return res
+
+        # 2. Nome Ghidra con indirizzo esplicito: DAT_0040302c / LAB_... / FUN_... / sub_...
+        m_hex = re.fullmatch(r"(?:DAT|LAB|FUN|sub)_([0-9a-fA-F]+)", orig_var) or re.fullmatch(
+            r"(?:DAT|LAB|FUN|sub)_([0-9a-fA-F]+)", sym
+        )
+        if m_hex:
+            raw_a = int(m_hex.group(1), 16)
+            if self.is_pie and raw_a >= 0x100000 and not self.addr_mapper.is_valid_static_vaddr(raw_a):
+                cand_rel = raw_a - 0x100000
+                if self.addr_mapper.is_valid_static_vaddr(cand_rel):
+                    raw_a = cand_rel
+            st_a, _ = self.addr_mapper.normalize_address(raw_a)
+            res["kind"] = "func" if sym.startswith(("FUN_", "sub_")) else "global"
+            res["static_addr"] = st_a if st_a is not None else raw_a
+            return res
+
+        # 3. Etichetta utente in ProjectDB o simbolo globale ELF/PE (es. player_hp @ 0x40302c)
+        for l_addr, lbl in self.project_db.labels_by_addr.items():
+            if lbl in (sym, orig_var):
+                res["kind"] = "global"
+                res["static_addr"] = l_addr
+                return res
+        for _skind, sname, sinfo in getattr(self, "elf_symbols_cache", ()):
+            if sname in (sym, orig_var):
+                m_a = re.search(r"0x[0-9a-fA-F]+", str(sinfo))
+                if m_a:
+                    st_a, _ = self.addr_mapper.normalize_address(int(m_a.group(0), 16))
+                    res["kind"] = "global"
+                    res["static_addr"] = st_a if st_a is not None else int(m_a.group(0), 16)
+                    return res
+
+        # 4. Risoluzione diretta dalla riga C cliccata tramite la mappa indirizzi ASM di Ghidra (line_obj["a"])
+        if (
+            click_line_1based is not None
+            and self.active_c_func
+            and self.static_prog
+            and 2 <= click_line_1based <= len(self.active_c_func["lines"]) + 1
+        ):
+            line_obj = self.active_c_func["lines"][click_line_1based - 2]
+            fallback_global = None
+            fallback_stack = None
+            for a_hex in line_obj.get("a", []):
+                try:
+                    a_int = int(a_hex, 16)
+                except ValueError:
+                    continue
+                ins = self.static_prog.find_insn_containing(a_int)
+                if ins is None:
+                    continue
+                if ins.rip_rel_addr is not None:
+                    if f"<{sym}>" in ins.code or f"<{orig_var}>" in ins.code:
+                        res["kind"] = "global"
+                        res["static_addr"] = ins.rip_rel_addr
+                        return res
+                    if fallback_global is None:
+                        fallback_global = ins.rip_rel_addr
+                elif ins.imm_addrs and fallback_global is None:
+                    fallback_global = ins.imm_addrs[0]
+                if ins.stack_refs and fallback_stack is None:
+                    fallback_stack = (ins.func_addr, ins.stack_refs[0][1])
+
+            if fallback_global is not None and not sym.startswith(("local_", "uStack", "iStack", "param_")):
+                res["kind"] = "global"
+                res["static_addr"] = fallback_global
+                return res
+            if fallback_stack is not None:
+                res["kind"] = "stack"
+                res["func_addr"], res["stack_key"] = fallback_stack
+                return res
+
+        return res
+
+    def _find_c_text_occurrences(self, sym: str) -> list[dict]:
+        """Fallback: trova tutte le righe C decompilate da Ghidra che citano `sym` e classifica lettura/scrittura."""
+        if not sym or not self.c_functions:
+            return []
+        pat = re.compile(rf"\b{re.escape(sym)}\b")
+        write_pat = re.compile(rf"\b{re.escape(sym)}\b\s*(?:=[^=]|(?:\+\+|--|\+=|-=|\*=|/=|\|=|&=|\^=))")
+        mod_pat = re.compile(rf"\b{re.escape(sym)}\b\s*(?:\+\+|--|\+=|-=|\*=|/=|\|=|&=|\^=)")
+        cmp_pat = re.compile(rf"(?:\b{re.escape(sym)}\b\s*(?:==|!=|<=|>=|<|>)|(?:==|!=|<=|>=|<|>)\s*\b{re.escape(sym)}\b)")
+
+        rows: list[dict] = []
+        for fn in self.c_functions:
+            fn_disp = self.symbols.display_func_name(fn["name"], fn["rel_start_int"])
+            for lo in fn.get("lines", []):
+                txt = self.symbols.apply_to_c_code(lo.get("t", "")).strip()
+                if not txt or not pat.search(txt):
+                    continue
+                addrs = lo.get("a", [])
+                st_addr = int(addrs[0], 16) if addrs else fn["rel_start_int"]
+                disp_a = (
+                    hex(self.addr_mapper.static_to_runtime(st_addr))
+                    if self.view_mode == "dynamic"
+                    else hex(st_addr)
+                )
+                if mod_pat.search(txt):
+                    kind, badge, detail = "MODIFY", "⚡ MODIFICA", "Modifica in C (Ghidra)"
+                elif write_pat.search(txt):
+                    kind, badge, detail = "WRITE", "✏ SCRIVE", "Assegnazione in C (Ghidra)"
+                elif cmp_pat.search(txt):
+                    kind, badge, detail = "COMPARE", "⚖ CONFRONTA", "Confronto in C (Ghidra)"
+                else:
+                    kind, badge, detail = "READ", "👁 LEGGE", "Uso / Lettura in C (Ghidra)"
+                rows.append({
+                    "kind": kind,
+                    "badge": badge,
+                    "detail": detail,
+                    "addr": disp_a,
+                    "static_addr": st_addr,
+                    "func": fn_disp,
+                    "asm": txt,
+                })
+        return rows
+
     def _on_c_code_right_click(self, e):
         click_pos = self.c_text.index(f"@{e.x},{e.y}")
         self._pending_c_symbol = self._get_word_or_selection(self.c_text, click_pos)
         if not self._pending_c_symbol:
             return
-        self.c_code_menu.entryconfig(0, label=f"✏ Rinomina '{self._pending_c_symbol}' (C + GDB)")
+        click_ln = int(click_pos.split(".")[0])
+        self._pending_c_target = self._resolve_c_symbol_target(self._pending_c_symbol, click_line_1based=click_ln)
+
+        # Calcola anteprima rapida del conteggio riferimenti da mostrare direttamente nel menu
+        sym = self._pending_c_symbol
+        tgt = self._pending_c_target
+        cnt = 0
+        if tgt["kind"] == "global" and tgt["static_addr"] is not None and hasattr(self, "xref_engine"):
+            cnt = len(self.xref_engine.find_global_var_accesses(tgt["static_addr"], size_bytes=8))
+        elif tgt["kind"] == "stack" and tgt["func_addr"] is not None and tgt["stack_key"] and hasattr(self, "xref_engine"):
+            cnt = len(self.xref_engine.find_stack_var_accesses(tgt["func_addr"], tgt["stack_key"]))
+        elif tgt["kind"] == "func" and tgt["static_addr"] is not None and hasattr(self, "xref_engine"):
+            cnt = self.xref_engine.count_xrefs_to(tgt["static_addr"])
+        if cnt == 0:
+            cnt = len(self._find_c_text_occurrences(sym))
+
+        cnt_str = f" ({cnt})" if cnt else ""
+        self.c_code_menu.entryconfig(0, label=f"🔎 Chi tocca '{sym}'?{cnt_str}")
+        self.c_code_menu.entryconfig(1, label=f"🔍 Trova XREFs a '{sym}'{cnt_str} [X]")
+        can_wp = tgt["kind"] in ("global", "stack") and (tgt["static_addr"] is not None or tgt["stack_key"] is not None)
+        self.c_code_menu.entryconfig(
+            2,
+            label=f"👁 Aggiungi Watchpoint su '{sym}'",
+            state="normal" if can_wp else "disabled",
+        )
+        self.c_code_menu.entryconfig(4, label=f"✏ Rinomina '{sym}' (C + GDB)")
         self.c_code_menu.tk_popup(e.x_root, e.y_root)
+
+    def _ctx_c_symbol_who_touches(self):
+        sym = getattr(self, "_pending_c_symbol", "")
+        tgt = getattr(self, "_pending_c_target", None)
+        if not sym or not tgt:
+            return
+
+        if tgt["kind"] == "func":
+            self._ctx_c_symbol_xrefs()
+            return
+        if tgt["kind"] == "global" and tgt["static_addr"] is not None:
+            ga = tgt["static_addr"]
+            self._open_variable_access_dialog(f"{sym} ({hex(ga)})", static_addr=ga, size_bytes=8)
+            return
+        if tgt["kind"] == "stack" and tgt["func_addr"] is not None and tgt["stack_key"]:
+            ck = tgt["stack_key"]
+            rt_expr = f"(${ck})" if ck.startswith(("rbp", "rsp", "ebp", "esp")) else ""
+            self._open_variable_access_dialog(
+                f"{sym} ([{ck}])",
+                runtime_expr=rt_expr,
+                stack_func_addr=tgt["func_addr"],
+                stack_key=ck,
+                size_bytes=8,
+            )
+            return
+
+        # Fallback: mostra tutte le occorrenze nel Codice C decompilato da Ghidra
+        c_rows = self._find_c_text_occurrences(sym)
+        from ui.xrefs_mixin import VariableAccessDialog
+
+        if not hasattr(self, "_open_var_access_dialogs"):
+            self._open_var_access_dialogs = []
+
+        def _noop_mon(*_a):
+            return False, "Variabile in registro/C: nessun indirizzo RAM fisso per Watchpoint."
+
+        dlg = VariableAccessDialog(
+            self.root,
+            target_title=f"{sym} (Ghidra C)",
+            watch_expr="",
+            static_rows=c_rows,
+            on_jump=self._jump_or_load_map_address,
+            on_toggle_bp=self._toggle_breakpoint_at,
+            on_nop_addr=lambda _a: None,
+            on_start_monitor=_noop_mon,
+            on_stop_monitor=lambda _e: None,
+            live_available=False,
+        )
+        self._open_var_access_dialogs.append(dlg)
+
+    def _ctx_c_symbol_xrefs(self):
+        sym = getattr(self, "_pending_c_symbol", "")
+        tgt = getattr(self, "_pending_c_target", None)
+        if not sym or not tgt:
+            return
+        if tgt["static_addr"] is not None:
+            self._open_xrefs_window(
+                f"{sym} ({hex(tgt['static_addr'])})",
+                target_addr=hex(tgt["static_addr"]),
+                target_name=tgt.get("orig_name"),
+            )
+        else:
+            self._ctx_c_symbol_who_touches()
+
+    def _ctx_c_symbol_watchpoint(self):
+        sym = getattr(self, "_pending_c_symbol", "")
+        tgt = getattr(self, "_pending_c_target", None)
+        if not sym or not tgt:
+            return
+        if tgt["static_addr"] is not None:
+            rt_a = self.addr_mapper.static_to_runtime(tgt["static_addr"])
+            expr = hex(rt_a) if (self.gdb.alive and self.program_running) else hex(tgt["static_addr"])
+            self._open_watchpoint_dialog(expr, suggested_size=4)
+        elif tgt["stack_key"]:
+            ck = tgt["stack_key"]
+            self._open_watchpoint_dialog(f"(${ck})", suggested_size=4)
 
     def _ctx_rename_c_symbol(self):
         sym = getattr(self, "_pending_c_symbol", "")

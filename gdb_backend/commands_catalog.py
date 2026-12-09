@@ -1,8 +1,6 @@
 import tkinter as tk
 from tkinter import ttk
 
-from theme import get_palette
-
 COMMANDS_REFERENCE = [
     ("CONTROLLO ESECUZIONE", [
         ("run [arg1 ...]", "r", "Avvia il programma dall'inizio."),
@@ -31,6 +29,7 @@ COMMANDS_REFERENCE = [
 class CommandsDialog(tk.Toplevel):
     def __init__(self, parent: tk.Tk, insert_callback=None, theme_name: str = "dark", tr=None):
         super().__init__(parent)
+        from ui.theme import get_palette
         p = get_palette(theme_name)
         t = tr.t if tr else (lambda k, **_kw: k)
         title_txt = t("dlg_cmds_title") if tr else "⌨ Catalogo Comandi GDB"

@@ -34,19 +34,11 @@ classifiers = [
 dependencies = []
 
 [tool.setuptools]
-py-modules = [
-    "addr_mapper",
-    "asm_patcher",
-    "commands_catalog",
-    "config_manager",
-    "gdb_engine",
-    "ghidra_engine",
-    "i18n",
-    "main",
-    "project_db",
+py-modules = ["main"]
+packages = [
     "static_engine",
-    "theme",
-    "ui_panels",
-    "xref_engine",
+    "gdb_backend",
+    "ghidra_backend",
+    "other_tools",
+    "ui",
 ]
-packages = ["ui"]

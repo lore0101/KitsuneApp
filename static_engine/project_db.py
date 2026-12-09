@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from tkinter import ttk
 
-from addr_mapper import AddressMapper
-from static_engine import InsnRecord, StaticProgram
+from .addr_mapper import AddressMapper
+from .disassembler import InsnRecord, StaticProgram
 
 
 @dataclass
@@ -52,6 +52,46 @@ class PatchEntry:
         return [hex(self.static_addr), self.patch_hex, self.label, self.is_pie_rel]
 
 
+@dataclass
+class WatchpointEntry:
+    expr: str
+    static_addr: int | None = None
+    mode: str = "write"  # "write" | "read" | "access"
+    size: int = 8        # 1 | 2 | 4 | 8
+    enabled: bool = True
+    note: str = ""
+
+    def gdb_cmd_verb(self) -> str:
+        return {"write": "watch", "read": "rwatch", "access": "awatch"}.get(self.mode, "watch")
+
+    def c_type_for_size(self) -> str:
+        return {1: "unsigned char", 2: "unsigned short", 4: "unsigned int", 8: "unsigned long"}.get(
+            int(self.size), "unsigned long"
+        )
+
+    def to_gdb_command(self, mapper: AddressMapper | None = None) -> str:
+        verb = self.gdb_cmd_verb()
+        if self.static_addr is not None:
+            rt_addr = mapper.static_to_runtime(self.static_addr) if mapper is not None else self.static_addr
+            ctype = self.c_type_for_size()
+            return f"{verb} *({ctype} *){hex(rt_addr)}"
+        clean = re.sub(r"[\r\n;\x00]", "", self.expr).strip()
+        if clean.startswith("0x") or clean.startswith("0X"):
+            ctype = self.c_type_for_size()
+            return f"{verb} *({ctype} *){clean}"
+        return f"{verb} {clean}"
+
+    def to_dict(self) -> dict:
+        return {
+            "expr": self.expr,
+            "static_addr": hex(self.static_addr) if self.static_addr is not None else None,
+            "mode": self.mode,
+            "size": int(self.size),
+            "enabled": bool(self.enabled),
+            "note": self.note,
+        }
+
+
 class ProjectDB:
     """
     Database persistente per singolo binario ELF (PIE/ASLR-aware, basato su offset statici).
@@ -76,6 +116,7 @@ class ProjectDB:
         self.var_renames: dict[str, str] = {}               # variabili C Ghidra
         self.asm_aliases: dict[str, str] = {}               # legacy global operand aliases
         self.breakpoints_static: set[int] = set()           # breakpoint statici persistenti/pendenti
+        self.watchpoints: list[WatchpointEntry] = []        # watchpoint hardware/software persistenti
         self.patches: list[PatchEntry] = []                 # patch ordinate
         self._func_tag_re: re.Pattern | None = None
         self._func_hdr_re: re.Pattern | None = None
@@ -113,6 +154,7 @@ class ProjectDB:
         self.var_renames.clear()
         self.asm_aliases.clear()
         self.breakpoints_static.clear()
+        self.watchpoints.clear()
         self.patches.clear()
         self._func_tag_re = None
         self._func_hdr_re = None
@@ -221,6 +263,39 @@ class ProjectDB:
             except ValueError:
                 pass
 
+        for wp_item in data.get("watchpoints", []):
+            if not isinstance(wp_item, dict):
+                continue
+            expr = str(wp_item.get("expr", "")).strip()
+            if not expr:
+                continue
+            st_raw = wp_item.get("static_addr")
+            st_int = None
+            if st_raw is not None:
+                try:
+                    st_int = int(str(st_raw), 16)
+                except ValueError:
+                    st_int = None
+            mode = str(wp_item.get("mode", "write"))
+            if mode not in ("write", "read", "access"):
+                mode = "write"
+            try:
+                sz = int(wp_item.get("size", 8))
+                if sz not in (1, 2, 4, 8):
+                    sz = 8
+            except (ValueError, TypeError):
+                sz = 8
+            self.watchpoints.append(
+                WatchpointEntry(
+                    expr=expr,
+                    static_addr=st_int,
+                    mode=mode,
+                    size=sz,
+                    enabled=bool(wp_item.get("enabled", True)),
+                    note=str(wp_item.get("note", "")),
+                )
+            )
+
         for p_item in data.get("patches", []):
             if isinstance(p_item, dict):
                 try:
@@ -310,6 +385,7 @@ class ProjectDB:
             "var_renames": self.var_renames,
             "asm_aliases": self.asm_aliases,
             "breakpoints": [hex(b) for b in sorted(self.breakpoints_static)],
+            "watchpoints": [w.to_dict() for w in self.watchpoints],
             "patches": [p.to_dict() for p in self.patches],
         }
         proj_tmp = proj_fp.with_suffix(".json.tmp")
@@ -354,13 +430,26 @@ class ProjectDB:
             base = orig_name[:-4]
             if base in self.func_renames:
                 return f"{self.func_renames[base]}@plt"
+            from .cpp_struct_engine import CppDemangler
+
+            dm = CppDemangler.demangle(base)
+            return f"{dm}@plt" if dm != base else orig_name
         if orig_name in self.func_renames:
             return self.func_renames[orig_name]
         if self.static_prog and orig_name in self.static_prog.func_addr_by_orig_name:
             fa = self.static_prog.func_addr_by_orig_name[orig_name]
             if fa in self.func_names_by_addr:
                 return self.func_names_by_addr[fa]
-        return orig_name
+        from .cpp_struct_engine import CppDemangler
+
+        return CppDemangler.demangle(orig_name)
+
+    def display_data_name(self, orig_name: str, static_addr: int) -> str:
+        if static_addr in self.labels_by_addr:
+            return self.labels_by_addr[static_addr]
+        from .cpp_struct_engine import CppDemangler
+
+        return CppDemangler.demangle(orig_name)
 
     def get_symbol_or_label(self, static_addr: int) -> str | None:
         if static_addr in self.func_names_by_addr:
@@ -370,6 +459,9 @@ class ProjectDB:
         if self.static_prog and static_addr in self.static_prog.functions_by_addr:
             fn = self.static_prog.functions_by_addr[static_addr]
             return self.display_func_name(fn.orig_name, fn.start_addr)
+        if self.static_prog and static_addr in self.static_prog.data_symbols_by_addr:
+            ds = self.static_prog.data_symbols_by_addr[static_addr]
+            return self.display_data_name(ds.orig_name, ds.addr)
         return None
 
     def rename_function(
@@ -552,6 +644,58 @@ class ProjectDB:
         return removed
 
     # ------------------------------------------------------------------
+    # Gestione Watchpoint Persistenti (Offline & Live GDB)
+    # ------------------------------------------------------------------
+    def add_watchpoint(
+        self,
+        expr: str,
+        static_addr: int | None = None,
+        mode: str = "write",
+        size: int = 8,
+        note: str = "",
+        enabled: bool = True,
+    ) -> WatchpointEntry:
+        clean_expr = expr.strip()
+        if mode not in ("write", "read", "access"):
+            mode = "write"
+        if size not in (1, 2, 4, 8):
+            size = 8
+        entry = WatchpointEntry(
+            expr=clean_expr,
+            static_addr=static_addr,
+            mode=mode,
+            size=size,
+            enabled=enabled,
+            note=note.strip(),
+        )
+        for idx, ex in enumerate(self.watchpoints):
+            same_target = (
+                (static_addr is not None and ex.static_addr == static_addr)
+                or (static_addr is None and ex.expr == clean_expr)
+            )
+            if same_target and ex.mode == mode:
+                self.watchpoints[idx] = entry
+                self.save()
+                return entry
+        self.watchpoints.append(entry)
+        self.save()
+        return entry
+
+    def set_watchpoint_enabled(self, index: int, enabled: bool) -> WatchpointEntry | None:
+        if not (0 <= index < len(self.watchpoints)):
+            return None
+        self.watchpoints[index].enabled = bool(enabled)
+        self.save()
+        return self.watchpoints[index]
+
+    def remove_watchpoint(self, index: int) -> WatchpointEntry | None:
+        if not (0 <= index < len(self.watchpoints)):
+            return None
+        removed = self.watchpoints.pop(index)
+        self.save()
+        return removed
+
+    # ------------------------------------------------------------------
     # Formattazione e Propagazione Automatica su Codice C, Statico e GDB
     # ------------------------------------------------------------------
     def apply_to_c_code(self, code: str) -> str:
@@ -633,17 +777,20 @@ class ProjectDB:
             if expr in out:
                 out = out.replace(expr, alias)
 
+        # Compatta gli spazi superflui (es. tabulazioni di objdump) per una vista densa e leggibile
+        out = re.sub(r"\s{2,}", " ", out).strip()
+
         if auto_notes:
             note_txt = " | ".join(auto_notes)
             if "#" in out:
-                out = f"{out}  ({note_txt})"
+                out = f"{out} ({note_txt})"
             else:
-                out = f"{out}  # {note_txt}"
+                out = f"{out} # {note_txt}"
 
         # 7. Commento inline personalizzato dall'utente (tasto ';')
         ucmt = self.comments_by_addr.get(ins.addr)
         if ucmt:
-            out = f"{out}  ; {ucmt}"
+            out = f"{out} ; {ucmt}"
 
         return out
 

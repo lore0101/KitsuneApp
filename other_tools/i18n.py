@@ -1704,3 +1704,166 @@ EXTRA_TRANSLATIONS: dict[str, dict[str, str]] = {
 for _lc, _ext in EXTRA_TRANSLATIONS.items():
     if _lc in TRANSLATIONS:
         TRANSLATIONS[_lc].update(_ext)
+
+CFG_TRANSLATIONS = {
+    "it": {
+        "btn_view_disasm": "📄 Disassembly",
+        "btn_view_cfg": "🕸 Grafo CFG",
+        "ctx_open_cfg": "🕸 Apri Grafo CFG [Spazio]",
+        "cfg_btn_ghidra": "⚙ Analizza C/CFG (Ghidra)",
+        "cfg_btn_ghidra_busy": "⏳ Ghidra...",
+        "cfg_btn_fit": "⊡ Adatta",
+        "cfg_edge_true": "VERO",
+        "cfg_edge_false": "FALSO",
+        "cfg_edge_jmp": "JMP",
+        "cfg_badge_true": "VERO",
+        "cfg_badge_false": "FALSO",
+        "cfg_src_static": "⚡ Static CFG",
+        "cfg_src_ghidra": "✦ Ghidra CFG + C",
+        "cfg_empty_hint": "Seleziona una funzione per visualizzare il Control Flow Graph",
+    },
+    "en": {
+        "btn_view_disasm": "📄 Disassembly",
+        "btn_view_cfg": "🕸 CFG Graph",
+        "ctx_open_cfg": "🕸 Open CFG Graph [Space]",
+        "cfg_btn_ghidra": "⚙ Analyze C/CFG (Ghidra)",
+        "cfg_btn_ghidra_busy": "⏳ Ghidra...",
+        "cfg_btn_fit": "⊡ Fit",
+        "cfg_edge_true": "TRUE",
+        "cfg_edge_false": "FALSE",
+        "cfg_edge_jmp": "JMP",
+        "cfg_badge_true": "TRUE",
+        "cfg_badge_false": "FALSE",
+        "cfg_src_static": "⚡ Static CFG",
+        "cfg_src_ghidra": "✦ Ghidra CFG + C",
+        "cfg_empty_hint": "Select a function to display its Control Flow Graph",
+    },
+    "es": {
+        "btn_view_cfg": "🕸 Grafo CFG",
+        "ctx_open_cfg": "🕸 Abrir Grafo CFG [Espacio]",
+        "cfg_btn_ghidra": "⚙ Analizar C/CFG (Ghidra)",
+        "cfg_btn_fit": "⊡ Ajustar",
+        "cfg_edge_true": "VERDADERO",
+        "cfg_edge_false": "FALSO",
+        "cfg_badge_true": "VERDAD",
+        "cfg_badge_false": "FALSO",
+    },
+    "fr": {
+        "btn_view_cfg": "🕸 Graphe CFG",
+        "ctx_open_cfg": "🕸 Ouvrir Graphe CFG [Espace]",
+        "cfg_btn_ghidra": "⚙ Analyser C/CFG (Ghidra)",
+        "cfg_btn_fit": "⊡ Ajuster",
+        "cfg_edge_true": "VRAI",
+        "cfg_edge_false": "FAUX",
+        "cfg_badge_true": "VRAI",
+        "cfg_badge_false": "FAUX",
+    },
+    "de": {
+        "btn_view_cfg": "🕸 CFG-Graph",
+        "ctx_open_cfg": "🕸 CFG-Graph öffnen [Leertaste]",
+        "cfg_btn_ghidra": "⚙ C/CFG analysieren (Ghidra)",
+        "cfg_btn_fit": "⊡ Anpassen",
+        "cfg_edge_true": "WAHR",
+        "cfg_edge_false": "FALSCH",
+        "cfg_badge_true": "WAHR",
+        "cfg_badge_false": "FALSCH",
+    },
+    "pt": {
+        "btn_view_cfg": "🕸 Grafo CFG",
+        "ctx_open_cfg": "🕸 Abrir Grafo CFG [Espaço]",
+        "cfg_btn_fit": "⊡ Ajustar",
+        "cfg_edge_true": "VERDADEIRO",
+        "cfg_edge_false": "FALSO",
+    },
+    "zh": {
+        "btn_view_cfg": "🕸 控制流图 CFG",
+        "ctx_open_cfg": "🕸 打开控制流图 CFG [空格]",
+        "cfg_btn_ghidra": "⚙ Ghidra 分析 C/CFG",
+        "cfg_btn_fit": "⊡ 适应窗口",
+        "cfg_edge_true": "真",
+        "cfg_edge_false": "假",
+        "cfg_badge_true": "真",
+        "cfg_badge_false": "假",
+    },
+    "ja": {
+        "btn_view_cfg": "🕸 CFG グラフ",
+        "ctx_open_cfg": "🕸 CFG グラフを開く [Space]",
+        "cfg_btn_ghidra": "⚙ Ghidra C/CFG 解析",
+        "cfg_btn_fit": "⊡ 全体表示",
+        "cfg_edge_true": "真",
+        "cfg_edge_false": "偽",
+    },
+    "ru": {
+        "btn_view_cfg": "🕸 Граф CFG",
+        "ctx_open_cfg": "🕸 Открыть граф CFG [Space]",
+        "cfg_btn_fit": "⊡ Вписать",
+        "cfg_edge_true": "ИСТИНА",
+        "cfg_edge_false": "ЛОЖЬ",
+    },
+}
+
+for _lc, _ext in CFG_TRANSLATIONS.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_ext)
+
+HEX_WP_TRANSLATIONS = {
+    "it": {
+        "btn_add_wp": "+ 👁 Watchpoint",
+        "ctx_add_wp": "👁 Aggiungi Watchpoint su indirizzo",
+        "ctx_who_touches": "🔎 Chi tocca questa variabile?",
+        "tab_var_watch": "Accessi Var",
+        "tab_structs": "Structs",
+        "tab_mem_scan": "Scanner RAM",
+        "tab_py_console": "Console Python",
+        "tab_unpacker": "Unpacker",
+        "hex_src_offline": "📘 ELF Offline",
+        "hex_src_live": "⚡ RAM Live (GDB)",
+    },
+    "en": {
+        "btn_add_wp": "+ 👁 Watchpoint",
+        "ctx_add_wp": "👁 Add Watchpoint at address",
+        "ctx_who_touches": "🔎 Find out what accesses this variable",
+        "tab_var_watch": "Var Access",
+        "tab_structs": "Structs",
+        "tab_mem_scan": "RAM Scanner",
+        "tab_py_console": "Python Console",
+        "tab_unpacker": "Unpacker",
+        "hex_src_offline": "📘 Offline ELF",
+        "hex_src_live": "⚡ Live RAM (GDB)",
+    },
+    "es": {
+        "ctx_add_wp": "👁 Añadir Watchpoint en dirección",
+        "hex_src_offline": "📘 ELF Sin conexión",
+        "hex_src_live": "⚡ RAM en vivo (GDB)",
+    },
+    "fr": {
+        "ctx_add_wp": "👁 Ajouter Watchpoint à l'adresse",
+        "hex_src_offline": "📘 ELF Hors ligne",
+        "hex_src_live": "⚡ RAM en direct (GDB)",
+    },
+    "de": {
+        "ctx_add_wp": "👁 Watchpoint an Adresse setzen",
+        "hex_src_offline": "📘 Offline-ELF",
+        "hex_src_live": "⚡ Live-RAM (GDB)",
+    },
+    "zh": {
+        "ctx_add_wp": "👁 在此地址添加监视点",
+        "hex_src_offline": "📘 离线 ELF",
+        "hex_src_live": "⚡ 实时内存 (GDB)",
+    },
+    "ja": {
+        "ctx_add_wp": "👁 このアドレスにウォッチポイント追加",
+        "hex_src_offline": "📘 オフライン ELF",
+        "hex_src_live": "⚡ ライブ RAM (GDB)",
+    },
+    "ru": {
+        "ctx_add_wp": "👁 Добавить Watchpoint по адресу",
+        "hex_src_offline": "📘 Офлайн ELF",
+        "hex_src_live": "⚡ Live RAM (GDB)",
+    },
+}
+
+for _lc, _ext in HEX_WP_TRANSLATIONS.items():
+    if _lc in TRANSLATIONS:
+        TRANSLATIONS[_lc].update(_ext)
+

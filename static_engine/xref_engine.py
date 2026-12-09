@@ -3,7 +3,7 @@ from __future__ import annotations
 import bisect
 from dataclasses import dataclass
 
-from static_engine import ImportRecord, StaticProgram, StringRecord
+from .disassembler import ImportRecord, InsnRecord, StaticProgram, StringRecord
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,6 +12,87 @@ class XrefEntry:
     from_func_addr: int
     to_addr: int
     kind: str  # "CALL" | "JMP" | "JCC" | "LEA" | "DATA"
+
+
+@dataclass(frozen=True, slots=True)
+class DataAccessRecord:
+    insn_addr: int
+    func_addr: int
+    target_addr: int | None
+    access_kind: str   # "MODIFY" | "WRITE" | "COMPARE" | "READ" | "ADDR"
+    badge: str         # "⚡ MODIFICA" | "✏ SCRIVE" | "⚖ CONFRONTA" | "👁 LEGGE" | "🔗 PUNTATORE"
+    detail: str        # es. "Incrementa (+1)", "Scrive valore", "Legge valore"
+
+
+_WRITE_MNEMS = {
+    "mov", "movabs", "movb", "movw", "movl", "movq", "movups", "movaps", "movdqa", "movdqu",
+    "movss", "movsd", "movnti", "movntdq", "pop",
+    "sete", "setne", "setz", "setnz", "setg", "setge", "setl", "setle",
+    "seta", "setae", "setb", "setbe", "sets", "setns", "seto", "setno",
+}
+_MODIFY_MNEMS = {
+    "inc", "dec", "add", "sub", "adc", "sbb", "xor", "and", "or", "neg", "not",
+    "shl", "shr", "sar", "sal", "rol", "ror", "rcl", "rcr",
+    "xchg", "xadd", "cmpxchg", "cmpxchg8b", "cmpxchg16b", "bts", "btr", "btc",
+}
+_COMPARE_MNEMS = {"cmp", "test", "bt", "ucomiss", "ucomisd", "comiss", "comisd"}
+_PREFIX_MNEMS = {"lock", "rep", "repz", "repnz", "bnd", "notrack"}
+
+
+def classify_memory_access(ins: InsnRecord, match_substring: str | None = None) -> tuple[str, str, str]:
+    """
+    Classifica semanticamente come un'istruzione x86-64 (sintassi Intel) tocca una variabile:
+    ritorna (access_kind, badge, detail).
+    """
+    mnem = ins.mnemonic.lower()
+    ops = ins.operands.split("#", 1)[0].strip()
+
+    if mnem in _PREFIX_MNEMS and ops:
+        parts = ops.split(None, 1)
+        mnem = parts[0].lower()
+        ops = parts[1].strip() if len(parts) > 1 else ""
+
+    if mnem == "lea":
+        return "ADDR", "🔗 PUNTATORE", "Prende indirizzo (LEA)"
+
+    # Separa primo operando (destinazione in sintassi Intel) e secondo operando (sorgente)
+    op_parts = [p.strip() for p in ops.split(",")] if ops else []
+    dst_op = op_parts[0] if op_parts else ""
+
+    if match_substring:
+        mem_in_dst = match_substring.lower() in dst_op.lower()
+    else:
+        mem_in_dst = ("[" in dst_op and "]" in dst_op)
+
+    if mnem in _COMPARE_MNEMS:
+        lbl = "Confronta (CMP)" if mnem == "cmp" else f"Verifica ({mnem.upper()})"
+        return "COMPARE", "⚖ CONFRONTA", lbl
+
+    if mnem in _MODIFY_MNEMS and mem_in_dst:
+        if mnem == "inc":
+            return "MODIFY", "⚡ MODIFICA", "Incrementa (+1)"
+        if mnem == "dec":
+            return "MODIFY", "⚡ MODIFICA", "Decrementa (-1)"
+        if mnem == "add":
+            return "MODIFY", "⚡ MODIFICA", "Somma / Incrementa (ADD)"
+        if mnem == "sub":
+            return "MODIFY", "⚡ MODIFICA", "Sottrae / Decrementa (SUB)"
+        if mnem == "xor":
+            return "MODIFY", "⚡ MODIFICA", "Modifica / Azzera (XOR)"
+        if mnem == "xchg":
+            return "MODIFY", "⚡ MODIFICA", "Scambia valore (XCHG)"
+        return "MODIFY", "⚡ MODIFICA", f"Modifica ({mnem.upper()})"
+
+    if mnem in _WRITE_MNEMS and mem_in_dst:
+        if mnem.startswith("set"):
+            return "WRITE", "✏ SCRIVE", f"Imposta flag booleano ({mnem.upper()})"
+        return "WRITE", "✏ SCRIVE", f"Scrive valore ({mnem.upper()})"
+
+    # Se non c'è alcun operando memoria tra parentesi (es. mov edi, 0x404010), sta passando il puntatore
+    if "[" not in ops and "]" not in ops and mnem in ("mov", "movabs", "push"):
+        return "ADDR", "🔗 PUNTATORE", f"Carica indirizzo ({mnem.upper()})"
+
+    return "READ", "👁 LEGGE", f"Legge valore ({mnem.upper()})"
 
 
 class XrefEngine:
@@ -173,3 +254,73 @@ class XrefEngine:
                     out.append(xr)
 
         return out
+
+    # ------------------------------------------------------------------
+    # Analisi Semantica "Chi tocca questa variabile?" (Globali + Stack)
+    # ------------------------------------------------------------------
+    def find_global_var_accesses(self, static_addr: int, size_bytes: int = 8) -> list[DataAccessRecord]:
+        """Trova tutte le istruzioni che leggono, scrivono, modificano o referenziano [static_addr..+size)."""
+        if not self._static_prog or not self._sorted_target_addrs:
+            return []
+        end_a = static_addr + max(1, int(size_bytes)) - 1
+        lo = bisect.bisect_left(self._sorted_target_addrs, static_addr)
+        hi = bisect.bisect_right(self._sorted_target_addrs, end_a)
+
+        records: list[DataAccessRecord] = []
+        seen_insns: set[int] = set()
+        for idx in range(lo, hi):
+            t_addr = self._sorted_target_addrs[idx]
+            for xr in self.xrefs_to.get(t_addr, ()):
+                if xr.from_addr in seen_insns:
+                    continue
+                ins = self._static_prog.insns_by_addr.get(xr.from_addr)
+                if ins is None or ins.branch_kind in ("call", "cond", "uncond"):
+                    continue
+                seen_insns.add(xr.from_addr)
+                akind, badge, detail = classify_memory_access(ins)
+                records.append(
+                    DataAccessRecord(
+                        insn_addr=ins.addr,
+                        func_addr=ins.func_addr,
+                        target_addr=t_addr,
+                        access_kind=akind,
+                        badge=badge,
+                        detail=detail,
+                    )
+                )
+        records.sort(key=lambda r: r.insn_addr)
+        return records
+
+    def find_stack_var_accesses(self, func_addr: int, canonical_stack_key: str) -> list[DataAccessRecord]:
+        """Trova tutte le istruzioni dentro `func_addr` che toccano la variabile locale (es. 'rbp-0x14')."""
+        if not self._static_prog:
+            return []
+        fn = self._static_prog.functions_by_addr.get(func_addr)
+        if fn is None:
+            return []
+
+        target_key = canonical_stack_key.strip().lower()
+        records: list[DataAccessRecord] = []
+        for iaddr in fn.insn_addrs:
+            ins = self._static_prog.insns_by_addr.get(iaddr)
+            if ins is None or not ins.stack_refs:
+                continue
+            matched_raw = None
+            for raw_tok, canon_k, _base, _off in ins.stack_refs:
+                if canon_k.lower() == target_key:
+                    matched_raw = raw_tok
+                    break
+            if matched_raw is None:
+                continue
+            akind, badge, detail = classify_memory_access(ins, match_substring=matched_raw)
+            records.append(
+                DataAccessRecord(
+                    insn_addr=ins.addr,
+                    func_addr=ins.func_addr,
+                    target_addr=None,
+                    access_kind=akind,
+                    badge=badge,
+                    detail=detail,
+                )
+            )
+        return records

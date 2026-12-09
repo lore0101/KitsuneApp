@@ -1,6 +1,35 @@
 import re
 from tkinter import font as tkfont, ttk
 
+_MONO_FONT_CACHE: str | None = None
+_PREFERRED_MONO_FONTS = (
+    "Source Code Pro",
+    "JetBrains Mono",
+    "Fira Code",
+    "Cascadia Code",
+    "Liberation Mono",
+    "Ubuntu Mono",
+    "DejaVu Sans Mono",
+    "Courier 10 Pitch",
+    "TkFixedFont",
+)
+
+
+def get_mono_font_family() -> str:
+    """Seleziona un font monospace statico compatto (evita Variable Font come Noto Sans Mono che su Tk 9 allargano il tracking)."""
+    global _MONO_FONT_CACHE
+    if _MONO_FONT_CACHE is not None:
+        return _MONO_FONT_CACHE
+    try:
+        avail = set(tkfont.families())
+        for fam in _PREFERRED_MONO_FONTS:
+            if fam in avail:
+                _MONO_FONT_CACHE = fam
+                return fam
+    except Exception:
+        pass
+    return "Source Code Pro"
+
 PALETTES = {
     "dark": {
         "bg_app": "#0B0F19",         # Deep Obsidian Canvas
@@ -238,7 +267,8 @@ def apply_modern_style(root, theme_name: str = "dark", font_size: int = 10) -> d
 
     tree_font_size = max(8, min(15, font_size if font_size <= 9 else font_size - 1))
     ui_font_size = 9
-    line_px = tkfont.Font(family="Monospace", size=tree_font_size).metrics("linespace")
+    mono = get_mono_font_family()
+    line_px = tkfont.Font(family=mono, size=tree_font_size).metrics("linespace")
     calc_rowheight = max(26, line_px + 10)
 
     root.configure(bg=p["bg_app"])
@@ -506,7 +536,7 @@ def apply_modern_style(root, theme_name: str = "dark", font_size: int = 10) -> d
         darkcolor=p["border"],
         borderwidth=0,
         rowheight=calc_rowheight,
-        font=("Monospace", tree_font_size),
+        font=(mono, tree_font_size),
     )
     style.configure(
         "Treeview.Heading",
@@ -539,27 +569,28 @@ def configure_asm_tags(widget, font_size: int = 9, theme_name: str = "dark"):
     widget.tag_configure("bp_line", background=p["bp_bg"])
     widget.tag_configure("bp_pending", background=p["bp_pending_bg"])
     widget.tag_configure("patched_line", background=p["patch_bg"])
-    widget.tag_configure("patch_badge", foreground=p["patch_fg"], font=("Monospace", font_size, "bold"))
-    widget.tag_configure("patch_off_badge", foreground=p["patch_off_fg"], font=("Monospace", font_size, "italic"))
+    mono = get_mono_font_family()
+    widget.tag_configure("patch_badge", foreground=p["patch_fg"], font=(mono, font_size, "bold"))
+    widget.tag_configure("patch_off_badge", foreground=p["patch_off_fg"], font=(mono, font_size, "italic"))
     widget.tag_configure("selected_inspect", background=p["sel_bg"])
     widget.tag_configure("search_hit", background=p["search_bg"], foreground=p["search_fg"])
     widget.tag_configure(
         "func_header",
         foreground=p["func_fg"],
         background=p["func_bg"],
-        font=("Monospace", font_size, "bold"),
+        font=(mono, font_size, "bold"),
         spacing1=4,
         spacing3=3,
     )
-    widget.tag_configure("label_header", foreground=p["sym_fg"], font=("Monospace", font_size, "bold"))
-    widget.tag_configure("asm_symbol", foreground=p["sym_fg"], font=("Monospace", font_size, "bold"))
+    widget.tag_configure("label_header", foreground=p["sym_fg"], font=(mono, font_size, "bold"))
+    widget.tag_configure("asm_symbol", foreground=p["sym_fg"], font=(mono, font_size, "bold"))
     widget.tag_configure("asm_addr", foreground=p["asm_addr"])
     for key, color in p["asm_colors"].items():
-        widget.tag_configure(key, foreground=color, font=("Monospace", font_size, "bold"))
-    widget.tag_configure("asm_reg", foreground=p["asm_reg"], font=("Monospace", font_size, "bold"))
+        widget.tag_configure(key, foreground=color, font=(mono, font_size, "bold"))
+    widget.tag_configure("asm_reg", foreground=p["asm_reg"], font=(mono, font_size, "bold"))
     widget.tag_configure("asm_num", foreground=p["asm_num"])
-    widget.tag_configure("asm_comment", foreground=p["asm_cmt"], font=("Monospace", font_size, "italic"))
-    widget.tag_configure("user_comment", foreground=p["user_cmt_fg"], font=("Monospace", font_size, "bold italic"))
+    widget.tag_configure("asm_comment", foreground=p["asm_cmt"], font=(mono, font_size, "italic"))
+    widget.tag_configure("user_comment", foreground=p["user_cmt_fg"], font=(mono, font_size, "bold italic"))
 
     widget.tag_raise("patched_line")
     widget.tag_raise("bp_pending")
@@ -645,11 +676,12 @@ def highlight_asm_line(widget, line_num: int, line_text: str, active_bps: set, c
 def configure_c_tags(widget, font_size: int = 9, theme_name: str = "dark"):
     p = get_palette(theme_name)
     widget.configure(spacing1=1, spacing3=1)
-    widget.tag_configure("c_kw", foreground=p["c_kw"], font=("Monospace", font_size, "bold"))
-    widget.tag_configure("c_type", foreground=p["c_type"], font=("Monospace", font_size, "bold"))
+    mono = get_mono_font_family()
+    widget.tag_configure("c_kw", foreground=p["c_kw"], font=(mono, font_size, "bold"))
+    widget.tag_configure("c_type", foreground=p["c_type"], font=(mono, font_size, "bold"))
     widget.tag_configure("c_str", foreground=p["c_str"])
     widget.tag_configure("c_num", foreground=p["c_num"])
-    widget.tag_configure("c_cmt", foreground=p["c_cmt"], font=("Monospace", font_size, "italic"))
+    widget.tag_configure("c_cmt", foreground=p["c_cmt"], font=(mono, font_size, "italic"))
     widget.tag_configure("current_c_line", background=p["pc_bg"])
 
 

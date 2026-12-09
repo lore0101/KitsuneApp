@@ -3,18 +3,15 @@ import queue
 import sys
 import tkinter as tk
 from pathlib import Path
-from addr_mapper import AddressMapper
-from config_manager import ConfigManager
-from gdb_engine import GdbController
-from ghidra_engine import GhidraDecompiler
-from i18n import Translator
-from project_db import ProjectDB
-from theme import apply_modern_style
-from ui import GdbMixin, GhidraMixin, KitsuneSplash, LayoutMixin, PatchMixin, XrefsMixin
-from xref_engine import XrefEngine
+from gdb_backend import GdbController
+from ghidra_backend import GhidraDecompiler
+from other_tools import ConfigManager, MemScanEngine, SnapshotManager, Translator
+from static_engine import AddressMapper, ProjectDB, StructManager, XrefEngine
+from ui import GdbMixin, GhidraMixin, KitsuneSplash, LayoutMixin, PatchMixin, ToolsMixin, XrefsMixin
+from ui.theme import apply_modern_style
 
 
-class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin):
+class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin, ToolsMixin):
     M_INIT_FILES = "===GUI_INIT_FILES==="
     M_INIT_MAP = "===GUI_INIT_MAP==="
     M_INIT_RIP = "===GUI_INIT_RIP==="
@@ -46,9 +43,13 @@ class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin):
         self.config = ConfigManager()
         self.addr_mapper = AddressMapper()
         self.project_db = ProjectDB(self.config.conf_dir, self.addr_mapper)
+        self.struct_mgr = StructManager(self.config.conf_dir)
+        self.struct_mgr.load()
+        self.mem_scanner = MemScanEngine()
         self.xref_engine = XrefEngine()
         self.symbols = self.project_db
         self.view_mode = "static"
+        self.studio_subview = "disasm"  # "disasm" | "cfg"
         self.static_prog = None
         self.static_raw_items = []
         self.static_raw_funcs = []
@@ -82,6 +83,7 @@ class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin):
         self.exec_sections = []
         self.fetching_proc_map = False
         self.program_running = False
+        self.inferior_busy = False
 
         # Stato 1-a-1
         self.current_runtime_rip = None
@@ -104,6 +106,7 @@ class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin):
         # Buffer parser GDB
         self.capture_mode = None
         self.current_section = None
+        self._json_frame_buf: list[str] = []
         self.init_buf = {"files": [], "map": [], "rip": []}
         self.proc_disas_buf = []
         self.state_buf = {"rip": [], "disas": [], "regs": [], "strs": [],"stack": [], "dump": [], "bps": [], "bt": [], "vmmap": [],}
@@ -113,6 +116,12 @@ class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin):
         self.manual_cmd_var = tk.StringVar()
         self.prog_stdin_var = tk.StringVar()
         self.dump_addr_var = tk.StringVar(value="$rsp")
+        self.hex_search_var = tk.StringVar()
+        self.dump_inspector_var = tk.StringVar(value="Data Inspector: seleziona 1-8 byte nel dump")
+        self._last_offline_dump_addr: int | None = None
+        self._hex_search_hits: list[tuple[int, str, str]] = []
+        self._hex_search_query: str = ""
+        self._hex_search_idx: int = -1
         self.search_var = tk.StringVar()
         self.string_filter_var = tk.StringVar()
         self.str_only_xref_var = tk.BooleanVar(value=False)
@@ -125,6 +134,16 @@ class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin):
         self.func_filter_var = tk.StringVar()
         self.func_count_var = tk.StringVar(value="0 funz.")
         self.follow_rip_var = tk.BooleanVar(value=True)
+        self.var_auto_focus_var = tk.BooleanVar(value=True)
+        self.var_alert_var = tk.StringVar(
+            value="In attesa di accessi ai Watchpoint… (crea un Watchpoint e premi F9)"
+        )
+        self.var_access_summary: dict[tuple[str, str], dict] = {}
+        self.var_access_events: list[dict] = []
+        self.snapshot_mgr = SnapshotManager()
+        self.snap_status_var = tk.StringVar(value="Nessuno snapshot")
+        self._last_regs_map: dict[str, str] = {}
+        self._last_eflags_int: int | None = None
         self.sidebar_visible = True
         self.pending_bp_static: set[int] = set()
         self.active_bp_static: set[int] = set()

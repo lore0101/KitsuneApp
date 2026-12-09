@@ -74,35 +74,58 @@ class AddressMapper:
 
     def __init__(self) -> None:
         self.binary_path: str = ""
+        self.binary_format: str = "elf"  # "elf" | "pe"
         self.is_pie: bool = False
         self.pie_base: int = 0
+        self.image_base: int = 0
+        self.runtime_base_delta: int = 0
         self.is_64bit: bool = True
         self.entry_static: int | None = None
         self.segments: list[ElfSegment] = []
         self.sections: list[ElfSection] = []
+        self.pe_info: dict = {}
         self.raw_elf: bytes = b""
         self.min_vaddr: int = 0
         self.max_vaddr: int = 0
 
     def reset(self) -> None:
         self.binary_path = ""
+        self.binary_format = "elf"
         self.is_pie = False
         self.pie_base = 0
+        self.image_base = 0
+        self.runtime_base_delta = 0
         self.is_64bit = True
         self.entry_static = None
         self.segments = []
         self.sections = []
+        self.pe_info = {}
         self.raw_elf = b""
         self.min_vaddr = 0
         self.max_vaddr = 0
 
-    def load_elf(self, binary_path: str, raw_bytes: bytes | None = None) -> None:
-        """Parsa direttamente l'header binario ELF64/ELF32, i segmenti PT_LOAD e le sezioni."""
+    def load_binary(self, binary_path: str, raw_bytes: bytes | None = None) -> None:
+        """Carica e parsa automaticamente un binario ELF (Linux) oppure PE32/PE32+ (Windows .exe/.dll)."""
         self.reset()
         self.binary_path = str(binary_path)
         data = raw_bytes if raw_bytes is not None else Path(binary_path).read_bytes()
         self.raw_elf = data
 
+        if len(data) >= 52 and data[:4] == b"\x7fELF":
+            self._parse_elf_data(binary_path, data)
+            return
+        if len(data) >= 64 and data[:2] == b"MZ":
+            self._parse_pe_data(binary_path, data)
+            return
+        raise ValueError(f"Il file '{binary_path}' non è un eseguibile ELF (Linux) né PE (Windows) valido.")
+
+    def load_elf(self, binary_path: str, raw_bytes: bytes | None = None) -> None:
+        """Alias retrocompatibile di load_binary (supporta ELF e PE32/PE32+)."""
+        self.load_binary(binary_path, raw_bytes=raw_bytes)
+
+    def _parse_elf_data(self, binary_path: str, data: bytes) -> None:
+        """Parsa direttamente l'header binario ELF64/ELF32, i segmenti PT_LOAD e le sezioni."""
+        self.binary_format = "elf"
         if len(data) < 52 or data[:4] != b"\x7fELF":
             raise ValueError(f"Il file '{binary_path}' non è un eseguibile ELF valido.")
 
@@ -234,6 +257,200 @@ class AddressMapper:
             )
         self.sections = sections
 
+    def _parse_pe_data(self, binary_path: str, data: bytes) -> None:
+        """Parsa nativamente header DOS, PE32/PE32+, sezioni, Import Table (IAT) ed Export Table."""
+        self.binary_format = "pe"
+        e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
+        if e_lfanew + 24 > len(data) or data[e_lfanew : e_lfanew + 4] != b"PE\x00\x00":
+            raise ValueError(f"Firma 'PE\\0\\0' non valida in '{binary_path}'.")
+
+        coff_off = e_lfanew + 4
+        machine, num_sections, time_stamp, _sym_ptr, _num_syms, opt_size, characteristics = struct.unpack_from(
+            "<HHIIIHH", data, coff_off
+        )
+        opt_off = coff_off + 20
+        if opt_off + 2 > len(data):
+            raise ValueError("Optional Header PE troncato.")
+
+        magic = struct.unpack_from("<H", data, opt_off)[0]
+        if magic == 0x20B:
+            self.is_64bit = True
+            entry_rva = struct.unpack_from("<I", data, opt_off + 16)[0]
+            image_base = struct.unpack_from("<Q", data, opt_off + 24)[0]
+            subsystem, dll_chars = struct.unpack_from("<HH", data, opt_off + 68)
+            num_rvas = struct.unpack_from("<I", data, opt_off + 108)[0] if (opt_off + 112 <= len(data)) else 0
+            dd_off = opt_off + 112
+        elif magic == 0x10B:
+            self.is_64bit = False
+            entry_rva = struct.unpack_from("<I", data, opt_off + 16)[0]
+            image_base = struct.unpack_from("<I", data, opt_off + 28)[0]
+            subsystem, dll_chars = struct.unpack_from("<HH", data, opt_off + 68)
+            num_rvas = struct.unpack_from("<I", data, opt_off + 92)[0] if (opt_off + 96 <= len(data)) else 0
+            dd_off = opt_off + 96
+        else:
+            raise ValueError(f"Optional Header PE non supportato (Magic=0x{magic:x}).")
+
+        self.image_base = image_base
+        self.is_pie = False  # Gli indirizzi statici PE includono già ImageBase
+        self.entry_static = (image_base + entry_rva) if entry_rva else None
+
+        # Data Directories (0=Export, 1=Import)
+        data_dirs: list[tuple[int, int]] = []
+        max_dirs = min(16, num_rvas)
+        for idx in range(max_dirs):
+            d_pos = dd_off + idx * 8
+            if d_pos + 8 <= len(data):
+                data_dirs.append(struct.unpack_from("<II", data, d_pos))
+            else:
+                data_dirs.append((0, 0))
+
+        # Section Headers
+        sec_table_off = opt_off + opt_size
+        sections: list[ElfSection] = []
+        segments: list[ElfSegment] = []
+        for idx in range(num_sections):
+            soff = sec_table_off + idx * 40
+            if soff + 40 > len(data):
+                break
+            raw_name, virt_size, virt_addr, raw_size, raw_ptr, _rel, _ln, _nr, _nl, s_chars = struct.unpack_from(
+                "<8sIIIIIIHHI", data, soff
+            )
+            name = raw_name.split(b"\x00", 1)[0].decode("ascii", errors="replace") or f".sec{idx}"
+            is_exec = bool(s_chars & 0x20000000) or bool(s_chars & 0x00000020)
+            is_read = bool(s_chars & 0x40000000)
+            is_write = bool(s_chars & 0x80000000)
+            vaddr = image_base + virt_addr
+            mem_sz = max(virt_size, raw_size)
+            sec_flg = "A" + ("W" if is_write else "") + ("X" if is_exec else "")
+            seg_flg = ("R" if is_read else " ") + ("W" if is_write else " ") + ("E" if is_exec else " ")
+
+            sections.append(
+                ElfSection(
+                    name=name,
+                    sh_type=s_chars,
+                    vaddr=vaddr,
+                    file_offset=raw_ptr,
+                    size=mem_sz,
+                    flags=sec_flg,
+                )
+            )
+            segments.append(
+                ElfSegment(
+                    file_offset=raw_ptr,
+                    vaddr=vaddr,
+                    filesz=raw_size,
+                    memsz=mem_sz,
+                    flags=seg_flg,
+                )
+            )
+
+        self.sections = sections
+        self.segments = sorted(segments, key=lambda s: s.vaddr)
+        if self.segments:
+            self.min_vaddr = min(s.vaddr for s in self.segments)
+            self.max_vaddr = max(s.end_vaddr for s in self.segments)
+
+        def _rva_to_off(rva: int) -> int | None:
+            if rva <= 0:
+                return None
+            return self.vaddr_to_file_offset(image_base + rva, 1)
+
+        # Estrazione Import Table (IMAGE_DIRECTORY_ENTRY_IMPORT = index 1)
+        imports: list[dict] = []
+        dlls: list[str] = []
+        if len(data_dirs) > 1 and data_dirs[1][0] > 0:
+            imp_off = _rva_to_off(data_dirs[1][0])
+            if imp_off is not None:
+                ptr_sz = 8 if self.is_64bit else 4
+                ptr_fmt = "<Q" if self.is_64bit else "<I"
+                ord_flag = (1 << 63) if self.is_64bit else (1 << 31)
+                desc_pos = imp_off
+                while desc_pos + 20 <= len(data):
+                    orig_ft, _ts, _fc, name_rva, first_thunk = struct.unpack_from("<IIIII", data, desc_pos)
+                    if orig_ft == 0 and name_rva == 0 and first_thunk == 0:
+                        break
+                    desc_pos += 20
+                    dll_off = _rva_to_off(name_rva)
+                    dll_name = self._read_cstring(data, dll_off) if dll_off is not None else "unknown.dll"
+                    if dll_name and dll_name not in dlls:
+                        dlls.append(dll_name)
+
+                    lookup_rva = orig_ft if orig_ft else first_thunk
+                    lookup_off = _rva_to_off(lookup_rva)
+                    if lookup_off is None:
+                        continue
+                    slot_idx = 0
+                    while lookup_off + slot_idx * ptr_sz + ptr_sz <= len(data):
+                        val = struct.unpack_from(ptr_fmt, data, lookup_off + slot_idx * ptr_sz)[0]
+                        if val == 0:
+                            break
+                        iat_vaddr = (image_base + first_thunk + slot_idx * ptr_sz) if first_thunk else None
+                        if val & ord_flag:
+                            fn_name = f"Ordinal#{val & 0xFFFF}"
+                        else:
+                            hint_off = _rva_to_off(val & 0x7FFFFFFF)
+                            fn_name = (
+                                self._read_cstring(data, hint_off + 2)
+                                if (hint_off is not None and hint_off + 2 < len(data))
+                                else f"imp_{slot_idx}"
+                            )
+                        imports.append({
+                            "dll": dll_name,
+                            "name": fn_name,
+                            "full_name": f"{dll_name}!{fn_name}",
+                            "iat_vaddr": iat_vaddr,
+                        })
+                        slot_idx += 1
+                        if slot_idx > 4096:
+                            break
+
+        # Estrazione Export Table (IMAGE_DIRECTORY_ENTRY_EXPORT = index 0)
+        exports: list[dict] = []
+        if len(data_dirs) > 0 and data_dirs[0][0] > 0:
+            exp_off = _rva_to_off(data_dirs[0][0])
+            if exp_off is not None and exp_off + 40 <= len(data):
+                (
+                    _eflg, _ets, _emaj, _emin, _ename_rva, ord_base,
+                    num_funcs, num_names, addr_funcs_rva, addr_names_rva, addr_ords_rva
+                ) = struct.unpack_from("<IIHHIIIIIII", data, exp_off)
+                funcs_off = _rva_to_off(addr_funcs_rva)
+                names_off = _rva_to_off(addr_names_rva)
+                ords_off = _rva_to_off(addr_ords_rva)
+                if funcs_off is not None and names_off is not None and ords_off is not None:
+                    for i in range(min(num_names, 4096)):
+                        if names_off + i * 4 + 4 > len(data) or ords_off + i * 2 + 2 > len(data):
+                            break
+                        n_rva = struct.unpack_from("<I", data, names_off + i * 4)[0]
+                        ord_idx = struct.unpack_from("<H", data, ords_off + i * 2)[0]
+                        if ord_idx >= num_funcs or funcs_off + ord_idx * 4 + 4 > len(data):
+                            continue
+                        f_rva = struct.unpack_from("<I", data, funcs_off + ord_idx * 4)[0]
+                        n_off = _rva_to_off(n_rva)
+                        exp_name = self._read_cstring(data, n_off) if n_off is not None else f"exp_{ord_idx}"
+                        exports.append({
+                            "name": exp_name,
+                            "vaddr": image_base + f_rva,
+                            "ordinal": ord_base + ord_idx,
+                        })
+
+        self.pe_info = {
+            "machine": machine,
+            "is_dll": bool(characteristics & 0x2000),
+            "timestamp": time_stamp,
+            "image_base": image_base,
+            "entry_rva": entry_rva,
+            "subsystem": subsystem,
+            "dll_characteristics": dll_chars,
+            "aslr": bool(dll_chars & 0x0040),
+            "high_entropy_va": bool(dll_chars & 0x0020),
+            "dep_nx": bool(dll_chars & 0x0100),
+            "no_seh": bool(dll_chars & 0x0400),
+            "guard_cf": bool(dll_chars & 0x4000),
+            "dlls": dlls,
+            "imports": imports,
+            "exports": exports,
+        }
+
     @staticmethod
     def _read_cstring(buf: bytes, offset: int) -> str:
         if offset < 0 or offset >= len(buf):
@@ -243,7 +460,12 @@ class AddressMapper:
         return raw.decode("utf-8", errors="replace")
 
     def set_pie_base(self, pie_base: int) -> None:
+        if self.binary_format == "pe":
+            self.pie_base = 0
+            self.runtime_base_delta = (int(pie_base) - self.image_base) if (pie_base and self.image_base) else 0
+            return
         self.pie_base = int(pie_base) if (self.is_pie and pie_base > 0) else 0
+        self.runtime_base_delta = 0
 
     @staticmethod
     def parse_address(value: str | int | None) -> int | None:
@@ -285,6 +507,8 @@ class AddressMapper:
         return None
 
     def static_to_runtime(self, static_vaddr: int) -> int:
+        if self.binary_format == "pe" and self.runtime_base_delta:
+            return static_vaddr + self.runtime_base_delta
         if self.is_pie and self.pie_base > 0:
             return static_vaddr + self.pie_base
         return static_vaddr
@@ -297,10 +521,12 @@ class AddressMapper:
 
     def runtime_to_static(self, runtime_addr: int) -> int | None:
         """
-        Converte un indirizzo runtime di GDB nell'indirizzo virtuale statico ELF.
-        Ritorna None se l'indirizzo cade fuori dai segmenti del binario (es. libc, stack, vdso).
+        Converte un indirizzo runtime di GDB nell'indirizzo virtuale statico ELF/PE.
+        Ritorna None se l'indirizzo cade fuori dai segmenti del binario (es. libc/ntdll, stack, vdso).
         """
-        if self.is_pie:
+        if self.binary_format == "pe" and self.runtime_base_delta:
+            cand = runtime_addr - self.runtime_base_delta
+        elif self.is_pie:
             if self.pie_base > 0:
                 cand = runtime_addr - self.pie_base
             else:

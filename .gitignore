@@ -18,6 +18,8 @@ conf/settings.json
 conf/project_*.json
 conf/patches_*.json
 conf/symbols_*.json
+conf/ghidra_cache_*.json
+conf/proton_pfx/
 conf/*.tmp
 conf/*.bak
 

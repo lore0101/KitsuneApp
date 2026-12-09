@@ -5,13 +5,15 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from ghidra_engine import GhidraDecompiler
-from i18n import LANGUAGES, Translator
+from ghidra_backend.decompiler import GhidraDecompiler
+from .i18n import LANGUAGES, Translator
+from .proton_engine import ProtonRunner
 
 DEFAULT_CONFIG = {
     "theme": "dark",           # "dark" (default Kitsune) | "light"
     "language": "it",          # Una delle 20 lingue in i18n.LANGUAGES
     "ghidra_path": "",
+    "proton_path": "",
     "last_binary_dir": "",
     "font_size": 10,
     "start_fullscreen": False,
@@ -24,7 +26,7 @@ class ConfigManager:
     """Gestisce il salvataggio e il caricamento di conf/settings.json."""
 
     def __init__(self, base_dir: Path | None = None):
-        root_dir = Path(base_dir) if base_dir else Path(__file__).resolve().parent
+        root_dir = Path(base_dir) if base_dir else Path(__file__).resolve().parent.parent
         self.conf_dir = root_dir / "conf"
         self.conf_file = self.conf_dir / "settings.json"
         self.data = dict(DEFAULT_CONFIG)
@@ -57,6 +59,10 @@ class ConfigManager:
             detected = GhidraDecompiler.find_analyze_headless()
             if detected:
                 self.data["ghidra_path"] = detected
+        if not self.data.get("proton_path"):
+            rt = ProtonRunner.find_runtime()
+            if rt is not None:
+                self.data["proton_path"] = rt.root_dir
         return self.data
 
     def save(self):
@@ -94,6 +100,7 @@ class SettingsDialog(tk.Toplevel):
         
         self.theme_var = tk.StringVar(value=config_mgr.get("theme", "dark"))
         self.ghidra_var = tk.StringVar(value=config_mgr.get("ghidra_path", ""))
+        self.proton_var = tk.StringVar(value=config_mgr.get("proton_path", ""))
         self.bin_dir_var = tk.StringVar(value=config_mgr.get("last_binary_dir", ""))
         self.font_size_var = tk.IntVar(value=int(config_mgr.get("font_size", 10)))
         self.fullscreen_var = tk.BooleanVar(value=bool(config_mgr.get("start_fullscreen", False)))
@@ -151,6 +158,15 @@ class SettingsDialog(tk.Toplevel):
         ttk.Entry(row_g, textvariable=self.ghidra_var).pack(side="left", fill="x", expand=True, padx=(0, 6))
         ttk.Button(row_g, text=t("set_browse"), command=self._browse_ghidra).pack(side="right")
 
+        row_p = ttk.Frame(sec_paths)
+        row_p.pack(fill="x", pady=(0, 6))
+        ttk.Label(row_p, text="Proton / Wine:", width=16).pack(side="left")
+        detected_rts = [rt.root_dir for rt in ProtonRunner.list_runtimes(self.proton_var.get() or None)]
+        ttk.Combobox(row_p, textvariable=self.proton_var, values=detected_rts).pack(
+            side="left", fill="x", expand=True, padx=(0, 6)
+        )
+        ttk.Button(row_p, text=t("set_browse"), command=self._browse_proton).pack(side="right")
+
         row_b = ttk.Frame(sec_paths)
         row_b.pack(fill="x")
         ttk.Label(row_b, text=t("set_bin_dir"), width=16).pack(side="left")
@@ -185,6 +201,20 @@ class SettingsDialog(tk.Toplevel):
         else:
             messagebox.showwarning("Ghidra", "support/analyzeHeadless not found.", parent=self)
 
+    def _browse_proton(self):
+        folder = filedialog.askdirectory(title="Cartella Proton (es. Proton - Experimental / GE-Proton) o Wine", parent=self)
+        if not folder:
+            return
+        rt = ProtonRunner.find_runtime(folder)
+        if rt is not None:
+            self.proton_var.set(rt.root_dir)
+        else:
+            messagebox.showwarning(
+                "Proton / Wine",
+                "winedbg non trovato in questa cartella (atteso files/bin/winedbg o bin/winedbg).",
+                parent=self,
+            )
+
     def _browse_bin_dir(self):
         folder = filedialog.askdirectory(parent=self)
         if folder:
@@ -194,6 +224,7 @@ class SettingsDialog(tk.Toplevel):
         self.config_mgr.data["theme"] = self.theme_var.get()
         self.config_mgr.data["language"] = self.lang_display_to_code.get(self.lang_var.get(), "en")
         self.config_mgr.data["ghidra_path"] = self.ghidra_var.get().strip()
+        self.config_mgr.data["proton_path"] = self.proton_var.get().strip()
         self.config_mgr.data["last_binary_dir"] = self.bin_dir_var.get().strip()
         self.config_mgr.data["font_size"] = max(7, min(20, int(self.font_size_var.get())))
         self.config_mgr.data["start_fullscreen"] = bool(self.fullscreen_var.get())

@@ -11,7 +11,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from addr_mapper import AddressMapper
+from .addr_mapper import AddressMapper
 
 
 def _c_env() -> dict[str, str]:
@@ -92,6 +92,20 @@ class ImportRecord:
         return hex(self.got_addr) if self.got_addr is not None else "N/D"
 
 
+@dataclass(slots=True)
+class DataSymbolRecord:
+    addr: int
+    orig_name: str
+    section: str
+    kind: str = "DATA"  # "DATA" | "BSS" | "RODATA" | "FUNC_PTR" | "GOT"
+    size: int = 0
+    is_func_ptr: bool = False
+
+    @property
+    def addr_hex(self) -> str:
+        return hex(self.addr)
+
+
 @dataclass
 class StaticProgram:
     binary_path: str
@@ -105,6 +119,8 @@ class StaticProgram:
     func_addr_by_orig_name: dict[str, int] = field(default_factory=dict)
     sorted_functions: list[FunctionRecord] = field(default_factory=list)
     _sorted_func_starts: list[int] = field(default_factory=list)
+    data_symbols_by_addr: dict[int, DataSymbolRecord] = field(default_factory=dict)
+    sorted_data_symbols: list[DataSymbolRecord] = field(default_factory=list)
     strings_by_vaddr: dict[int, StringRecord] = field(default_factory=dict)
     strings_list: list[StringRecord] = field(default_factory=list)
     imports: list[ImportRecord] = field(default_factory=list)
@@ -116,6 +132,7 @@ class StaticProgram:
         self.sorted_addrs = sorted(self.insns_by_addr.keys())
         self.sorted_functions = sorted(self.functions_by_addr.values(), key=lambda f: f.start_addr)
         self._sorted_func_starts = [f.start_addr for f in self.sorted_functions]
+        self.sorted_data_symbols = sorted(self.data_symbols_by_addr.values(), key=lambda d: d.addr)
 
     def find_function_containing(self, static_addr: int) -> FunctionRecord | None:
         if static_addr in self.functions_by_addr:
@@ -178,7 +195,28 @@ class StaticAnalyzer:
             "is_pie": False,
             "arch": "Sconosciuta",
             "is_stripped": True,
+            "format": "elf",
         }
+        try:
+            with open(binary_path, "rb") as f:
+                magic2 = f.read(2)
+        except OSError:
+            magic2 = b""
+
+        if magic2 == b"MZ":
+            try:
+                m = AddressMapper()
+                m.load_binary(binary_path)
+                info["format"] = "pe"
+                info["entry_int"] = m.entry_static
+                info["entry_point"] = hex(m.entry_static) if m.entry_static is not None else None
+                info["is_pie"] = False
+                info["arch"] = "PE32+ x86-64 (Win64)" if m.is_64bit else "PE32 x86 (Win32)"
+                info["is_stripped"] = not bool(m.pe_info.get("exports"))
+                return info
+            except Exception:
+                return info
+
         env = _c_env()
         res_h = subprocess.run(["readelf", "-h", binary_path], capture_output=True, text=True, env=env)
         if res_h.returncode == 0:
@@ -265,6 +303,9 @@ class StaticAnalyzer:
         md5_hex = hashlib.md5(raw_file).hexdigest() if raw_file else "N/D"
         sha256_hex = hashlib.sha256(raw_file).hexdigest() if raw_file else "N/D"
         global_entropy = cls._shannon_entropy(raw_file)
+
+        if raw_file[:2] == b"MZ":
+            return cls._analyze_pe_details(path, raw_file, md5_hex, sha256_hex, global_entropy)
 
         out_h = cls._run_readelf(path, ["-h"])
         out_l = cls._run_readelf(path, ["-l", "-W"])
@@ -395,6 +436,77 @@ class StaticAnalyzer:
         }
 
     @classmethod
+    def _analyze_pe_details(
+        cls,
+        path: str,
+        raw_file: bytes,
+        md5_hex: str,
+        sha256_hex: str,
+        global_entropy: float,
+    ) -> dict:
+        """Estrae Checksec Windows PE (ASLR, DEP/NX, CFG, No-SEH), Sezioni + Entropia, DLL, IAT ed Export."""
+        m = AddressMapper()
+        m.load_binary(path, raw_bytes=raw_file)
+        pi = m.pe_info
+        subsys_names = {
+            1: "Native / Driver",
+            2: "Windows GUI",
+            3: "Windows Console (CUI)",
+            10: "EFI Application",
+        }
+        subsys_lbl = subsys_names.get(pi.get("subsystem", 0), f"Subsystem {pi.get('subsystem', 0)}")
+        pe_kind = "DLL (Libreria Dinamica)" if pi.get("is_dll") else "EXE (Eseguibile Windows)"
+        fmt_lbl = "PE32+ (x86-64 / Win64)" if m.is_64bit else "PE32 (x86 / Win32)"
+
+        security = [
+            ("Formato", fmt_lbl),
+            ("Tipo", f"{pe_kind} — {subsys_lbl}"),
+            ("ImageBase", hex(m.image_base)),
+            ("Entry Point", hex(m.entry_static) if m.entry_static is not None else "N/D"),
+            ("ASLR (DynamicBase)", "Attivo (DYNAMIC_BASE)" if pi.get("aslr") else "Disattivo"),
+            ("DEP / NX", "Attivo (NX_COMPAT)" if pi.get("dep_nx") else "Disattivo"),
+            ("Control Flow Guard", "Attivo (GUARD_CF)" if pi.get("guard_cf") else "Assente"),
+            ("SEH Protection", "NO_SEH attivo" if pi.get("no_seh") else "SEH abilitato"),
+            ("Dimensione File", f"{len(raw_file):,} byte"),
+            ("Entropia Globale", f"{global_entropy:.2f} / 8.00" + (" (Possibile Packer!)" if global_entropy > 7.1 else "")),
+            ("MD5", md5_hex),
+            ("SHA-256", sha256_hex),
+        ]
+
+        sections = []
+        for sec in m.sections:
+            s_bytes = (
+                raw_file[sec.file_offset : sec.file_offset + sec.size]
+                if (sec.file_offset < len(raw_file) and sec.size > 0)
+                else b""
+            )
+            ent = cls._shannon_entropy(s_bytes)
+            ent_lbl = f"{ent:.2f}" + (" [PACKED]" if ent > 7.2 else "")
+            sections.append({
+                "name": sec.name,
+                "addr": hex(sec.vaddr),
+                "offset": hex(sec.file_offset),
+                "size": hex(sec.size),
+                "perms": sec.flags or "-",
+                "entropy": ent_lbl,
+            })
+
+        symbols = []
+        for dll in pi.get("dlls", []):
+            symbols.append(("DLL", dll, "Libreria Windows importata"))
+        for exp in pi.get("exports", []):
+            symbols.append(("EXPORT", exp["name"], f"{hex(exp['vaddr'])} (Ord #{exp['ordinal']})"))
+        for imp in pi.get("imports", []):
+            iat_s = hex(imp["iat_vaddr"]) if imp.get("iat_vaddr") is not None else "N/D"
+            symbols.append(("IMPORT", imp["full_name"], f"IAT {iat_s}"))
+
+        return {
+            "security": security,
+            "sections": sections,
+            "symbols": symbols,
+        }
+
+    @classmethod
     def build_static_program(
         cls,
         binary_path: str,
@@ -416,7 +528,7 @@ class StaticAnalyzer:
             is_stripped=bool(ov.get("is_stripped", True)),
         )
 
-        # 1. Estrazione disassemblato completo con byte raw tramite objdump
+        # 1. Estrazione disassemblato completo con byte raw tramite objdump (ELF + PE32/PE32+)
         try:
             proc = subprocess.run(
                 ["objdump", "--insn-width=16", "-d", "-M", "intel", binary_path],
@@ -429,6 +541,42 @@ class StaticAnalyzer:
             lines = (proc.stdout or "").splitlines()
         except Exception:
             lines = []
+
+        # Fallback automatico su sezioni eseguibili raw per PE con header insoliti o binutils senza target pei
+        if mapper.binary_format == "pe" and not any(":\t" in ln for ln in lines):
+            arch_flag = "i386:x86-64" if mapper.is_64bit else "i386"
+            lines = []
+            for sec in mapper.sections:
+                if not sec.is_exec or sec.size <= 0 or sec.file_offset >= len(mapper.raw_elf):
+                    continue
+                raw_sec = mapper.raw_elf[sec.file_offset : sec.file_offset + sec.size]
+                if not raw_sec:
+                    continue
+                with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as tf:
+                    tf.write(raw_sec)
+                    tmp_sec_path = tf.name
+                try:
+                    p_sec = subprocess.run(
+                        [
+                            "objdump", "--insn-width=16", "-D", "-b", "binary",
+                            "-m", arch_flag, "-M", "intel",
+                            f"--adjust-vma={hex(sec.vaddr)}", tmp_sec_path,
+                        ],
+                        capture_output=True,
+                        text=True,
+                        errors="replace",
+                        timeout=60,
+                        env=_c_env(),
+                    )
+                    lines.append(f"Disassembly of section {sec.name}:")
+                    lines.extend((p_sec.stdout or "").splitlines())
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        os.unlink(tmp_sec_path)
+                    except OSError:
+                        pass
 
         sec_hdr_re = re.compile(r"^Disassembly of section\s+([^\s:]+):", re.IGNORECASE)
         func_hdr_re = re.compile(r"^([0-9a-fA-F]+)\s+<([^>]+)>:\s*$")
@@ -586,8 +734,28 @@ class StaticAnalyzer:
             if cur_i.section == nxt_i.section:
                 cur_i.next_addr = nxt_i.addr
 
-        # 2. Indicizzazione Import PLT / GOT (prima della scoperta funzioni per risolvere GOT call in _start)
-        cls._extract_imports_plt_got(binary_path, prog, explicit_func_headers)
+        # 2. Indicizzazione Import (IAT per PE Windows, PLT/GOT per ELF Linux)
+        if mapper.binary_format == "pe":
+            for exp in mapper.pe_info.get("exports", []):
+                ev = exp["vaddr"]
+                if ev in prog.insns_by_addr:
+                    explicit_func_headers.setdefault(ev, (exp["name"], prog.insns_by_addr[ev].section))
+            for imp in mapper.pe_info.get("imports", []):
+                irec = ImportRecord(
+                    name=imp["name"],
+                    versioned_name=imp["full_name"],
+                    plt_addr=None,
+                    got_addr=imp.get("iat_vaddr"),
+                    stype="IAT",
+                    bind=imp["dll"],
+                )
+                prog.imports.append(irec)
+                if irec.got_addr is not None:
+                    prog.imports_by_got[irec.got_addr] = irec
+                prog.imports_by_name.setdefault(irec.name, irec)
+                prog.imports_by_name.setdefault(irec.versioned_name, irec)
+        else:
+            cls._extract_imports_plt_got(binary_path, prog, explicit_func_headers)
 
         # 3. Sintesi funzioni (fondamentale per binari stripped e completezza sezioni)
         cls._discover_and_assign_functions(prog, ordered_insns, explicit_func_headers)
@@ -607,8 +775,126 @@ class StaticAnalyzer:
             if vaddr is not None and vaddr not in prog.strings_by_vaddr:
                 prog.strings_by_vaddr[vaddr] = srec
 
+        # 5. Scoperta automatica di Dati, Variabili Globali (.data/.bss) e Puntatori a Funzione
+        cls._discover_data_symbols(binary_path, mapper, prog)
+
         prog.finalize_indices()
+        # Pre-carica la cache del demangler C++ in un'unica invocazione batch c++filt
+        if prog.functions_by_addr or prog.data_symbols_by_addr:
+            from .cpp_struct_engine import CppDemangler
+
+            all_syms = [fn.orig_name for fn in prog.functions_by_addr.values()] + [
+                ds.orig_name for ds in prog.data_symbols_by_addr.values()
+            ]
+            CppDemangler.demangle_batch(all_syms)
         return prog
+
+    @classmethod
+    def _discover_data_symbols(cls, binary_path: str, mapper: AddressMapper, prog: StaticProgram) -> None:
+        """
+        Individua simboli nella sezione dati (.data, .bss, .rodata/.rdata, .got):
+        1. Simboli OBJECT/NOTYPE dalla tabella simboli ELF (se presente)
+        2. Variabili globali e puntatori a funzione (es. `call [rip+...]`) referenziati dal codice anche su binari stripped.
+        """
+        # 1. Simboli dati dalla tabella simboli ELF (readelf -sW)
+        if mapper.binary_format == "elf":
+            try:
+                proc = subprocess.run(
+                    ["readelf", "-sW", binary_path],
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                    timeout=10,
+                    env=_c_env(),
+                )
+                sym_re = re.compile(
+                    r"^\s*\d+:\s+([0-9a-fA-F]+)\s+(\d+|0x[0-9a-fA-F]+)\s+(OBJECT|NOTYPE)\s+\S+\s+\S+\s+(\S+)\s+(\S+)"
+                )
+                skip_names = {
+                    "__bss_start", "_edata", "_end", "__data_start", "data_start",
+                    "__dso_handle", "_IO_stdin_used", "__TMC_END__", "completed.0",
+                    "__init_array_start", "__init_array_end", "_DYNAMIC", "_GLOBAL_OFFSET_TABLE_",
+                }
+                for ln in (proc.stdout or "").splitlines():
+                    m = sym_re.match(ln)
+                    if not m:
+                        continue
+                    va = int(m.group(1), 16)
+                    if va == 0 or va in prog.functions_by_addr:
+                        continue
+                    sec_idx = m.group(4)
+                    if sec_idx in ("UND", "ABS"):
+                        continue
+                    sname = m.group(5).split("@", 1)[0]
+                    if not sname or sname in skip_names or sname.startswith("."):
+                        continue
+                    sec_obj = mapper.section_at_vaddr(va)
+                    if sec_obj is None or sec_obj.is_exec:
+                        continue
+                    sec_name = sec_obj.name
+                    if not any(
+                        sec_name.startswith(p)
+                        for p in (".data", ".bss", ".rodata", ".rdata", ".got", ".tdata", ".tbss")
+                    ):
+                        continue
+                    sz_raw = m.group(2)
+                    sz = int(sz_raw, 16) if sz_raw.startswith("0x") else int(sz_raw)
+                    kind = "BSS" if "bss" in sec_name else ("RODATA" if "rodata" in sec_name or "rdata" in sec_name else "DATA")
+                    prog.data_symbols_by_addr[va] = DataSymbolRecord(
+                        addr=va,
+                        orig_name=sname,
+                        section=sec_name,
+                        kind=kind,
+                        size=sz,
+                        is_func_ptr=False,
+                    )
+            except Exception:
+                pass
+
+        # 2. Riferimenti statici dal codice (trova variabili globali anonime DAT_<hex> e puntatori a funzione salvati in variabili!)
+        for ins in prog.insns_by_addr.values():
+            va = ins.rip_rel_addr
+            if va is None or va == 0 or va in prog.functions_by_addr:
+                continue
+            sec_obj = mapper.section_at_vaddr(va)
+            if sec_obj is None or sec_obj.is_exec:
+                continue
+            sec_name = sec_obj.name
+            mnem = ins.mnemonic.lower()
+            is_fp = mnem in ("call", "jmp") and ("[" in ins.operands)
+            is_writable = any(sec_name.startswith(p) for p in (".data", ".bss", ".got", ".idata"))
+            # Salta stringhe read-only pure (già nella tab Stringhe), ma tieni sempre .data/.bss e puntatori a funzione
+            if not is_writable and not is_fp and va in prog.strings_by_vaddr:
+                continue
+            if not is_writable and not is_fp and not any(sec_name.startswith(p) for p in (".rodata", ".rdata")):
+                continue
+
+            existing = prog.data_symbols_by_addr.get(va)
+            if existing is not None:
+                if is_fp:
+                    existing.is_func_ptr = True
+                    existing.kind = "FUNC_PTR"
+                continue
+
+            imp = prog.imports_by_got.get(va)
+            if imp is not None:
+                orig_name = f"ptr_{imp.name}"
+                kind = "FUNC_PTR" if is_fp else "GOT"
+            else:
+                orig_name = f"fptr_{va:x}" if is_fp else f"DAT_{va:x}"
+                kind = (
+                    "FUNC_PTR"
+                    if is_fp
+                    else ("BSS" if "bss" in sec_name else ("RODATA" if "rodata" in sec_name or "rdata" in sec_name else "DATA"))
+                )
+            prog.data_symbols_by_addr[va] = DataSymbolRecord(
+                addr=va,
+                orig_name=orig_name,
+                section=sec_name,
+                kind=kind,
+                size=8 if is_fp else 0,
+                is_func_ptr=is_fp,
+            )
 
     @classmethod
     def _discover_and_assign_functions(

@@ -1,8 +1,8 @@
 import shutil
 import tkinter as tk
 
-from ghidra_engine import GhidraDecompiler
-from theme import draw_kitsune_emblem, get_palette
+from ghidra_backend import GhidraDecompiler
+from ui.theme import draw_kitsune_emblem, get_palette
 
 
 class KitsuneSplash(tk.Toplevel):
