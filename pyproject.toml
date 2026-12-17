@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kitsune-re"
-version = "1.0.0"
-description = "Kitsune — Hybrid Static ELF & Dynamic GDB Reverse Engineering Workbench for Linux x86-64"
+version = "2.5.0"
+description = "Kitsune — Hybrid Reverse Engineering Workbench (ELF & Win PE32/PE32+, Live GDB, Ghidra Profiles, GEF Toolkit, RAM Scanner & OEP Unpacker)"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 authors = [
     { name = "Kitsune Contributors" }
 ]
-keywords = ["reverse-engineering", "gdb", "elf", "disassembler", "debugger", "ghidra", "patching", "x86-64", "linux"]
+keywords = ["reverse-engineering", "gdb", "elf", "pe", "disassembler", "debugger", "ghidra", "gef", "patching", "x86-64", "linux"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: X11 Applications",
@@ -40,5 +40,6 @@ packages = [
     "gdb_backend",
     "ghidra_backend",
     "other_tools",
+    "errors",
     "ui",
 ]

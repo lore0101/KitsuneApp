@@ -76,10 +76,16 @@ class WatchpointEntry:
             ctype = self.c_type_for_size()
             return f"{verb} *({ctype} *){hex(rt_addr)}"
         clean = re.sub(r"[\r\n;\x00]", "", self.expr).strip()
-        # Gestisce sia "0x7ffff7ffe3c8" sia "*0x7ffff7ffe3c8" aggiungendo sempre il cast C tipizzato!
+        if not clean:
+            return ""
+        # Gestisce sia "0x7ffff7ffe3c8" sia "*0x7ffff7ffe3c8" e "0x401000 + 4" con parentesi di precedenza C!
         no_star = clean.lstrip("*").strip()
+        if not no_star:
+            return ""
         if no_star.startswith("0x") or no_star.startswith("0X"):
             ctype = self.c_type_for_size()
+            if any(ch in no_star for ch in (" ", "+", "-", "*", "/")):
+                return f"{verb} *({ctype} *)({no_star})"
             return f"{verb} *({ctype} *){no_star}"
         return f"{verb} {clean}"
 

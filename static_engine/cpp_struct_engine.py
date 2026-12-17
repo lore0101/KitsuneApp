@@ -148,6 +148,8 @@ class StructDef:
 class StructManager:
     """Gestisce definizioni di struct C personalizzate (persistenza JSON atomica + decoder memoria)."""
 
+    MAX_STRUCT_SIZE = 65536  # 64 KB max per evitare letture RAM fuori controllo in GDB
+
     def __init__(self, conf_dir: Path | None = None) -> None:
         self.conf_dir = Path(conf_dir) if conf_dir else None
         self.structs: dict[str, StructDef] = {}
@@ -223,6 +225,7 @@ class StructManager:
         if not clean_name:
             raise ValueError("Il nome della struct non può essere vuoto.")
         fields: list[StructField] = []
+        seen_names: set[str] = set()
         cur_off = 0
         for raw_ln in spec_lines.splitlines():
             ln = raw_ln.split("//", 1)[0].split("#", 1)[0].strip().rstrip(";")
@@ -237,9 +240,18 @@ class StructManager:
                 ftype, fname = parts[1].lower(), parts[2]
             else:
                 raise ValueError(f"Riga non valida: '{raw_ln}' (usa 'tipo nome' es. 'i32 hp')")
+            if off < 0:
+                raise ValueError(f"Offset negativo non consentito per '{fname}': {off}")
             if ftype not in STRUCT_TYPES:
                 raise ValueError(f"Tipo sconosciuto '{ftype}'. Tipi validi: {', '.join(STRUCT_TYPES.keys())}")
+            if fname in seen_names:
+                raise ValueError(f"Campo duplicato nella struct: '{fname}'")
             sz = STRUCT_TYPES[ftype][0]
+            if off + sz > self.MAX_STRUCT_SIZE:
+                raise ValueError(
+                    f"Dimensione struct eccessiva ({off + sz} byte per '{fname}'; max {self.MAX_STRUCT_SIZE} byte)."
+                )
+            seen_names.add(fname)
             fields.append(StructField(name=fname, ftype=ftype, offset=off, size=sz))
             cur_off = max(cur_off, off + sz)
 

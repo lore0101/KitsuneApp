@@ -9,6 +9,7 @@ Supporta:
 
 from dataclasses import dataclass
 import json
+import math
 import struct
 from typing import Dict, List, Optional, Tuple
 
@@ -84,9 +85,17 @@ class MemScanEngine:
         s = val_str.strip()
         if vtype in ("f32", "f64"):
             num = float(s)
-            return struct.pack(fmt, num)
+            if not math.isfinite(num):
+                raise ValueError(f"Valore float non finito ({val_str!r}) non supportato per la scansione.")
+            try:
+                return struct.pack(fmt, num)
+            except (struct.error, OverflowError) as exc:
+                raise ValueError(f"Valore {val_str!r} fuori range per '{vtype}': {exc}") from exc
         num_i = int(s, 0)
-        return struct.pack(fmt, num_i)
+        try:
+            return struct.pack(fmt, num_i)
+        except (struct.error, OverflowError) as exc:
+            raise ValueError(f"Valore {val_str!r} fuori range per '{vtype}': {exc}") from exc
 
     @staticmethod
     def expand_all_patterns(val_str: str) -> List[Tuple[str, bytes]]:

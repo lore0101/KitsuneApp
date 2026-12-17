@@ -1,6 +1,6 @@
 # 📕 Manuale Gestione Errori a 360° — Kitsune
 
-La cartella `errors/` centralizza **35 casistiche di errore** suddivise in 9 categorie, con classificatori automatici per caricamento binari, runtime GDB e script della Console Python.
+La cartella `errors/` centralizza **36 casistiche di errore** suddivise in 10 categorie (`BIN`, `LIB`, `GDB`, `MEM`, `PATCH`, `GHIDRA`, `WIN`, `UNPACK`, `SCRIPT`, `CFG`), con classificatori automatici per caricamento binari, runtime GDB e script della Console Python.
 
 ## 1. Binari & Formato (`BIN`)
 | Codice | Gravità | Causa | Soluzione |

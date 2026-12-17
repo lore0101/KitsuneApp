@@ -70,14 +70,33 @@ PYTHON_CONSOLE_SNIPPETS: Dict[str, str] = {
 }
 
 
-def execute_kitsune_script(code: str, namespace: Dict[str, Any]) -> Tuple[bool, str]:
-    """Esegue uno snippet Python nel namespace Kitsune catturando stdout, stderr ed eccezioni."""
+def execute_kitsune_script(
+    code: str,
+    namespace: Dict[str, Any],
+    timeout_sec: float = 5.0,
+) -> Tuple[bool, str]:
+    """Esegue uno snippet Python nel namespace Kitsune con timeout di sicurezza (evita freeze GUI su loop infiniti)."""
+    import sys
+    import time
+
     buf = io.StringIO()
     ok = True
+    deadline = time.monotonic() + max(0.1, float(timeout_sec))
+    prev_trace = sys.gettrace()
+
+    def _deadline_trace(frame, event, arg):
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"Timeout script superato ({timeout_sec:.1f}s) — possibile ciclo infinito.")
+        return _deadline_trace
+
     try:
         with redirect_stdout(buf), redirect_stderr(buf):
             compiled = compile(code, "<kitsune-console>", "exec")
-            exec(compiled, namespace, namespace)
+            sys.settrace(_deadline_trace)
+            try:
+                exec(compiled, namespace, namespace)
+            finally:
+                sys.settrace(prev_trace)
     except Exception:
         ok = False
         buf.write(traceback.format_exc())
@@ -313,9 +332,18 @@ class ToolsMixin:
         if not expr:
             self.lbl_struct_status.config(text="Inserisci un indirizzo (es. 0x404000 o $rdi).")
             return
-        size = max(1, st.total_size)
+        size = max(1, min(int(st.total_size), getattr(self.struct_mgr, "MAX_STRUCT_SIZE", 65536)))
 
         if self.gdb.alive:
+            if getattr(self, "inferior_busy", False):
+                from errors import format_error_report
+
+                self.lbl_struct_status.config(
+                    text="⚠ Processo in esecuzione: premi ⏸ Pausa o attendi un Breakpoint prima di leggere la struct live."
+                )
+                if hasattr(self, "_log_gdb"):
+                    self._log_gdb(format_error_report("GDB_INFERIOR_BUSY") + "\n", "sys")
+                return
             py_body = (
                 "import gdb\n"
                 f"addr = int(gdb.parse_and_eval({expr!r})) & 0xFFFFFFFFFFFFFFFF\n"

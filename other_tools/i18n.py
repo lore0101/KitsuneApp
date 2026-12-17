@@ -1834,32 +1834,93 @@ HEX_WP_TRANSLATIONS = {
         "hex_src_live": "⚡ Live RAM (GDB)",
     },
     "es": {
+        "btn_add_wp": "+ 👁 Watchpoint",
         "ctx_add_wp": "👁 Añadir Watchpoint en dirección",
+        "ctx_who_touches": "🔎 Quién accede a esta variable",
+        "tab_var_watch": "Acceso Var",
+        "tab_structs": "Structs",
+        "tab_mem_scan": "Escáner RAM",
+        "tab_py_console": "Consola Python",
+        "tab_unpacker": "Unpacker",
+        "tab_gef": "GEF",
         "hex_src_offline": "📘 ELF Sin conexión",
         "hex_src_live": "⚡ RAM en vivo (GDB)",
     },
     "fr": {
+        "btn_add_wp": "+ 👁 Watchpoint",
         "ctx_add_wp": "👁 Ajouter Watchpoint à l'adresse",
+        "ctx_who_touches": "🔎 Qui accède à cette variable",
+        "tab_var_watch": "Accès Var",
+        "tab_structs": "Structs",
+        "tab_mem_scan": "Scanner RAM",
+        "tab_py_console": "Console Python",
+        "tab_unpacker": "Unpacker",
+        "tab_gef": "GEF",
         "hex_src_offline": "📘 ELF Hors ligne",
         "hex_src_live": "⚡ RAM en direct (GDB)",
     },
     "de": {
+        "btn_add_wp": "+ 👁 Watchpoint",
         "ctx_add_wp": "👁 Watchpoint an Adresse setzen",
+        "ctx_who_touches": "🔎 Wer greift auf diese Variable zu",
+        "tab_var_watch": "Var-Zugriff",
+        "tab_structs": "Structs",
+        "tab_mem_scan": "RAM-Scanner",
+        "tab_py_console": "Python-Konsole",
+        "tab_unpacker": "Unpacker",
+        "tab_gef": "GEF",
         "hex_src_offline": "📘 Offline-ELF",
         "hex_src_live": "⚡ Live-RAM (GDB)",
     },
+    "pt": {
+        "btn_add_wp": "+ 👁 Watchpoint",
+        "ctx_add_wp": "👁 Adicionar Watchpoint no endereço",
+        "ctx_who_touches": "🔎 Quem acessa esta variável",
+        "tab_var_watch": "Acesso Var",
+        "tab_structs": "Structs",
+        "tab_mem_scan": "Scanner RAM",
+        "tab_py_console": "Console Python",
+        "tab_unpacker": "Unpacker",
+        "tab_gef": "GEF",
+        "hex_src_offline": "📘 ELF Offline",
+        "hex_src_live": "⚡ RAM Live (GDB)",
+    },
     "zh": {
+        "btn_add_wp": "+ 👁 监视点",
         "ctx_add_wp": "👁 在此地址添加监视点",
+        "ctx_who_touches": "🔎 查找访问此变量的指令",
+        "tab_var_watch": "变量访问",
+        "tab_structs": "结构体",
+        "tab_mem_scan": "内存扫描",
+        "tab_py_console": "Python 控制台",
+        "tab_unpacker": "脱壳器",
+        "tab_gef": "GEF",
         "hex_src_offline": "📘 离线 ELF",
         "hex_src_live": "⚡ 实时内存 (GDB)",
     },
     "ja": {
+        "btn_add_wp": "+ 👁 ウォッチポイント",
         "ctx_add_wp": "👁 このアドレスにウォッチポイント追加",
+        "ctx_who_touches": "🔎 この変数へのアクセス元を検索",
+        "tab_var_watch": "変数アクセス",
+        "tab_structs": "構造体",
+        "tab_mem_scan": "RAMスキャナ",
+        "tab_py_console": "Pythonコンソール",
+        "tab_unpacker": "アンパッカー",
+        "tab_gef": "GEF",
         "hex_src_offline": "📘 オフライン ELF",
         "hex_src_live": "⚡ ライブ RAM (GDB)",
     },
     "ru": {
+        "btn_add_wp": "+ 👁 Watchpoint",
         "ctx_add_wp": "👁 Добавить Watchpoint по адресу",
+        "ctx_who_touches": "🔎 Кто обращается к этой переменной",
+        "tab_var_watch": "Доступ Var",
+        "tab_structs": "Структуры",
+        "tab_mem_scan": "Сканер RAM",
+        "tab_py_console": "Консоль Python",
+        "tab_unpacker": "Распаковщик",
+        "tab_gef": "GEF",
         "hex_src_offline": "📘 Офлайн ELF",
         "hex_src_live": "⚡ Live RAM (GDB)",
     },
@@ -1868,4 +1929,13 @@ HEX_WP_TRANSLATIONS = {
 for _lc, _ext in HEX_WP_TRANSLATIONS.items():
     if _lc in TRANSLATIONS:
         TRANSLATIONS[_lc].update(_ext)
+
+# Garantisce parità al 100% delle chiavi su tutte le 20 lingue (fallback pulito su 'en' / 'it')
+_EN_BASE = TRANSLATIONS.get("en", {})
+_IT_BASE = TRANSLATIONS.get("it", {})
+_ALL_KEYS = set(_EN_BASE.keys()) | set(_IT_BASE.keys())
+for _lc, _tbl in TRANSLATIONS.items():
+    for _k in _ALL_KEYS:
+        if _k not in _tbl:
+            _tbl[_k] = _EN_BASE.get(_k, _IT_BASE.get(_k, _k))
 

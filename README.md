@@ -8,7 +8,7 @@
 ![Platform](https://img.shields.io/badge/platform-Linux%20x86--64%20%2B%20Win%20PE32%2FPE32%2B-0F172A?logo=linux)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3B82F6?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/pip%20dependencies-zero-10B981)
-![Tests](https://img.shields.io/badge/unit%20tests-27%2F27%20passing-10B981)
+![Tests](https://img.shields.io/badge/unit%20tests-28%2F28%20passing-10B981)
 ![Languages](https://img.shields.io/badge/i18n-20%20languages-8B5CF6)
 ![License](https://img.shields.io/badge/license-MIT-F97316)
 
@@ -338,7 +338,7 @@ KitsuneApp/
 │   ├── tools_mixin.py             # RAM Scanner, GEF Toolkit, Structs, Python Console, Unpacker & DataInspectorDialog
 │   └── *_mixin.py                 # Layout (Entropy chart), GDB (.so loader), Ghidra (Profiles & C sync), Patch & XREFs mixins
 ├── examples/                      # Linux ELF, Self-Unpacking CTF, Var Tracker, Ghidra Profiles & Windows PE64 demos
-└── tests/                         # Automated unit & integration test suite (27 tests)
+└── tests/                         # Automated unit & integration test suite (28 tests)
 ```
 
 ---
@@ -353,7 +353,7 @@ See the full troubleshooting reference in **[errors/MANUAL.md](errors/MANUAL.md)
 
 ## 🧪 Running Tests & CI
 
-Kitsune includes a **27-test automated suite** verified by GitHub Actions across **Python 3.10, 3.11, 3.12, and 3.13**:
+Kitsune includes a **28-test automated suite** verified by GitHub Actions across **Python 3.10, 3.11, 3.12, and 3.13**:
 
 ```bash
 # Bytecode & syntax check across all packages

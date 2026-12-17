@@ -14,7 +14,10 @@ from errors import (
     detect_missing_libraries,
     get_error_info,
 )
+from gdb_backend.mi_parser import GdbMIParser
 from other_tools import ProtonRunner
+from other_tools.gef_engine import GefEngine
+from other_tools.unpacker_engine import UnpackerEngine
 from static_engine import AddressMapper, SmartRenameDialog, StaticAnalyzer, XrefEngine
 from ui.panels import format_hexdump_from_gdb
 from ui.theme import highlight_asm_line
@@ -2537,12 +2540,15 @@ class GdbMixin:
             return
         if self.mem_scanner.MARKER_END in clean:
             self.capture_mode = None
-            from gdb_backend.mi_parser import GdbMIParser
-
             payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
             self._json_frame_buf = []
             if payload is not None:
                 self._on_scan_json_received(payload)
+            else:
+                if hasattr(self, "_scan_set_busy"):
+                    self._scan_set_busy(False)
+                if hasattr(self, "lbl_scan_status"):
+                    self.lbl_scan_status.config(text="⚠ Risposta Scanner RAM non valida o troncata da GDB.")
             return
         if self.STRUCT_MARKER_START in clean:
             self.capture_mode = "struct_json"
@@ -2550,8 +2556,6 @@ class GdbMixin:
             return
         if self.STRUCT_MARKER_END in clean:
             self.capture_mode = None
-            from gdb_backend.mi_parser import GdbMIParser
-
             payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
             self._json_frame_buf = []
             if payload is not None:
@@ -2563,23 +2567,17 @@ class GdbMixin:
             return
         if self.DATA_INSPECT_MARKER_END in clean:
             self.capture_mode = None
-            from gdb_backend.mi_parser import GdbMIParser
-
             payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
             self._json_frame_buf = []
             if payload is not None:
                 self._on_data_inspect_json_received(payload)
             return
-        from other_tools.unpacker_engine import UnpackerEngine
-
         if UnpackerEngine.MARKER_DUMP_START in clean:
             self.capture_mode = "unpack_dump_json"
             self._json_frame_buf = []
             return
         if UnpackerEngine.MARKER_DUMP_END in clean:
             self.capture_mode = None
-            from gdb_backend.mi_parser import GdbMIParser
-
             payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
             self._json_frame_buf = []
             if payload is not None:
@@ -2591,23 +2589,17 @@ class GdbMixin:
             return
         if UnpackerEngine.MARKER_REBUILD_END in clean:
             self.capture_mode = None
-            from gdb_backend.mi_parser import GdbMIParser
-
             payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
             self._json_frame_buf = []
             if payload is not None:
                 self._on_unpack_rebuild_json_received(payload)
             return
-        from other_tools.gef_engine import GefEngine
-
         if GefEngine.MARKER_START in clean:
             self.capture_mode = "gef_json"
             self._json_frame_buf = []
             return
         if GefEngine.MARKER_END in clean:
             self.capture_mode = None
-            from gdb_backend.mi_parser import GdbMIParser
-
             payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
             self._json_frame_buf = []
             if payload is not None:

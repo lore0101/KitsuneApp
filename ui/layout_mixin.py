@@ -1419,8 +1419,6 @@ class LayoutMixin:
         self.lbl_func.config(text=t("lbl_func"))
         self.btn_find.config(text=f"🔍 {t('btn_find')}")
         self.btn_goto.config(text=f"{t('btn_goto')} [Ctrl+G]")
-        if hasattr(self, "chk_follow_rip"):
-            self.chk_follow_rip.config(text=t("chk_follow_rip"))
         self.lbl_funcs_hdr.config(text=t("lbl_funcs_hdr"))
 
         for q_key, q_btn in getattr(self, "quick_action_btns", ()):

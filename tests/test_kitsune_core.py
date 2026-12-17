@@ -1246,6 +1246,52 @@ class KitsuneCoreTests(unittest.TestCase):
                 ok, out = execute_kitsune_script(scode, dict(ns))
                 self.assertTrue(ok, f"Snippet fallito '{sname}': {out}")
 
+    def test_extreme_audit_regressions_patcher_structs_watchpoints_scanner_timeout_i18n(self) -> None:
+        from other_tools.i18n import TRANSLATIONS
+        from other_tools.mem_scanner import MemScanEngine
+        from static_engine.asm_patcher import AsmPatcher
+        from static_engine.cpp_struct_engine import StructManager
+        from static_engine.project_db import WatchpointEntry
+        from ui.tools_mixin import execute_kitsune_script
+
+        # 1. AsmPatcher must reject unresolved symbols, out-of-range jumps, and silent 32-bit truncation
+        for bad_insn in (
+            "jmp nonexistent_symbol",
+            "call nonexistent_symbol",
+            "jmp 0x9999999999999999",
+            "mov eax, 0x123456789abcdef",
+        ):
+            ok, res = AsmPatcher.assemble(bad_insn, 0x401000)
+            self.assertFalse(ok, f"AsmPatcher doveva rifiutare {bad_insn!r}, ma ha restituito {res!r}")
+
+        # 2. StructManager must reject negative offsets, oversized structs (>64KB), and duplicate field names
+        sm = StructManager(self.tmp_path / "strict_structs")
+        for bad_spec in ("-0x10 i32 neg", "0xffffffff i32 huge", "i32 a\ni32 a"):
+            with self.assertRaises(ValueError):
+                sm.upsert_from_spec("BadStruct", bad_spec)
+
+        # 3. WatchpointEntry C precedence & empty expression safety
+        wp_arith = WatchpointEntry(expr="0x401000 + 4", mode="write", size=4)
+        self.assertEqual(wp_arith.to_gdb_command(None), "watch *(unsigned int *)(0x401000 + 4)")
+        wp_empty = WatchpointEntry(expr="   ", mode="write", size=4)
+        self.assertEqual(wp_empty.to_gdb_command(None), "")
+
+        # 4. MemScanEngine.encode_value raises ValueError on range overflow & non-finite floats
+        for bad_val, vt in (("-1", "u32"), ("-1", "u64"), ("256", "u8"), ("9999999999999", "i32"), ("NaN", "f32"), ("inf", "f64")):
+            with self.assertRaises(ValueError):
+                MemScanEngine.encode_value(bad_val, vt)
+
+        # 5. Python Console timeout stops infinite loops without freezing the UI thread
+        ok_inf, out_inf = execute_kitsune_script("while True:\n    pass\n", {}, timeout_sec=0.15)
+        self.assertFalse(ok_inf)
+        self.assertIn("TimeoutError", out_inf)
+
+        # 6. 100% i18n key parity across all 20 languages
+        en_keys = set(TRANSLATIONS["en"].keys())
+        self.assertEqual(len(TRANSLATIONS), 20)
+        for lang, tbl in TRANSLATIONS.items():
+            self.assertEqual(set(tbl.keys()), en_keys, f"Chiavi i18n mancanti in '{lang}'")
+
 
 if __name__ == "__main__":
     unittest.main()
