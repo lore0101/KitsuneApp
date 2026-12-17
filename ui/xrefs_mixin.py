@@ -973,6 +973,65 @@ class XrefsMixin:
                     return str(vals[5])
         return None
 
+    def _vw_selected_var_addr(self) -> str | None:
+        if not hasattr(self, "var_summary_tree"):
+            return None
+        sel = self.var_summary_tree.selection()
+        if not sel:
+            return None
+        vals = self.var_summary_tree.item(sel[0], "values")
+        if vals and len(vals) >= 3:
+            var_txt = str(vals[2])
+            m = re.search(r"(0x[0-9a-fA-F]+)", var_txt)
+            if m:
+                return m.group(1)
+        return None
+
+    def _on_vw_right_click(self, e) -> None:
+        if not hasattr(self, "var_summary_tree"):
+            return
+        row = self.var_summary_tree.identify_row(e.y)
+        if not row:
+            return
+        self.var_summary_tree.selection_set(row)
+        if not hasattr(self, "vw_ctx_menu"):
+            self.vw_ctx_menu = tk.Menu(self.root, tearoff=0)
+            self.vw_ctx_menu.add_command(
+                label="🔍 Vedi Target / Flag in Memoria (Hex Dump)",
+                command=self._vw_view_target_hex,
+            )
+            self.vw_ctx_menu.add_command(
+                label="📋 Ispeziona Target Live (ASCII / Hex / Puntatori)",
+                command=self._vw_inspect_target_live,
+            )
+            self.vw_ctx_menu.add_separator()
+            self.vw_ctx_menu.add_command(label="↗ Vai a questa istruzione nel Disassembly", command=self._vw_jump_selected)
+            self.vw_ctx_menu.add_command(label="● Breakpoint su questa istruzione", command=self._vw_bp_selected)
+            self.vw_ctx_menu.add_command(label="⊘ Sostituisci istruzione con NOP", command=self._vw_nop_selected)
+        self.vw_ctx_menu.tk_popup(e.x_root, e.y_root)
+
+    def _vw_view_target_hex(self) -> None:
+        t_addr = self._vw_selected_var_addr()
+        if not t_addr:
+            return
+        self._focus_hexdump_tab()
+        self._inspect_hex_dump(t_addr)
+
+    def _vw_inspect_target_live(self) -> None:
+        t_addr = self._vw_selected_var_addr()
+        if not t_addr:
+            return
+        try:
+            a_int = int(t_addr, 16)
+        except ValueError:
+            return
+        st_a, _ = self.addr_mapper.normalize_address(a_int)
+        target_st = st_a if st_a is not None else a_int
+        if hasattr(self, "open_data_inspector_dialog"):
+            self.open_data_inspector_dialog(target_st)
+            if self.gdb.alive and not getattr(self, "inferior_busy", False) and hasattr(self, "_request_live_data_inspect"):
+                self._request_live_data_inspect(target_st, a_int)
+
     def _vw_jump_selected(self) -> None:
         addr = self._vw_selected_addr()
         if addr:

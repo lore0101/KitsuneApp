@@ -511,9 +511,25 @@ class LayoutMixin:
             style="Accent.TButton",
             command=self._start_ghidra_decompile,
         )
-        self.btn_decompile.pack(side="left", padx=(0, 6))
+        self.btn_decompile.pack(side="left", padx=(0, 4))
+        self.ghidra_profile_combo = ttk.Combobox(
+            c_bar,
+            textvariable=self.ghidra_profile_var,
+            values=[pr.name for pr in self.ghidra_profiles.list_profiles()],
+            state="readonly",
+            width=22,
+        )
+        self.ghidra_profile_combo.pack(side="left", padx=(0, 4))
+        self.ghidra_profile_combo.bind("<<ComboboxSelected>>", self._on_ghidra_profile_changed)
+        self.btn_ghidra_profiles = ttk.Button(
+            c_bar,
+            text="⚙ Profili",
+            style="Chip.TButton",
+            command=self._open_ghidra_profiles_dialog,
+        )
+        self.btn_ghidra_profiles.pack(side="left", padx=(0, 4))
         self.btn_ghidra_path = ttk.Button(c_bar, text="Percorso…", style="Chip.TButton", command=self._pick_ghidra_dir)
-        self.btn_ghidra_path.pack(side="left", padx=(0, 8))
+        self.btn_ghidra_path.pack(side="left", padx=(0, 6))
         self.c_count_var = tk.StringVar(value="0 funzioni")
         ttk.Label(c_bar, textvariable=self.c_count_var, style="SurfaceMuted.TLabel", font=("Monospace", 8, "bold")).pack(side="right")
 
@@ -660,20 +676,26 @@ class LayoutMixin:
 
         self.elf_sect_tab = ttk.Frame(self.elf_nb, style="Surface.TFrame", padding=4)
         self.elf_nb.add(self.elf_sect_tab, text="Sezioni & Entropia")
-        self.elf_sect_tree = ttk.Treeview(
-            self.elf_sect_tab, columns=("name", "addr", "off", "size", "perms", "ent"), show="headings", height=10
+        self._elf_entropy_data: list[tuple[str, float, str]] = []
+        self.lbl_entropy_summary = tk.Label(
+            self.elf_sect_tab,
+            text="Grafico Entropia Shannon (0.0 – 8.0)  •  🟢 < 6.5 Normale  •  🟠 6.5–7.2 Alta  •  🔴 ≥ 7.2 Packed",
+            bg=p["bg_surface"],
+            fg=p["text_muted"],
+            font=(get_mono_font_family(), 8),
+            anchor="w",
+            padx=4,
+            pady=2,
         )
-        for col, title, w in [
-            ("name", "Sezione", 95),
-            ("addr", "Indirizzo", 90),
-            ("off", "Offset", 75),
-            ("size", "Dim.", 65),
-            ("perms", "Perm.", 52),
-            ("ent", "Entropia", 90),
-        ]:
-            self.elf_sect_tree.heading(col, text=title)
-            self.elf_sect_tree.column(col, width=w)
-        self.elf_sect_tree.pack(fill="both", expand=True)
+        self.lbl_entropy_summary.pack(fill="x")
+        self.elf_entropy_canvas = tk.Canvas(
+            self.elf_sect_tab,
+            bg=p["bg_console"],
+            highlightthickness=1,
+            highlightbackground=p["border"],
+        )
+        self.elf_entropy_canvas.pack(fill="both", expand=True)
+        self.elf_entropy_canvas.bind("<Configure>", lambda _e: self._draw_entropy_chart())
 
         self.elf_imp_tab = ttk.Frame(self.elf_nb, style="Surface.TFrame", padding=4)
         self.elf_nb.add(self.elf_imp_tab, text="Librerie & Simboli")
@@ -683,6 +705,12 @@ class LayoutMixin:
         self.lbl_elf_sym_filter.pack(side="left", padx=(0, 4))
         ttk.Entry(imp_bar, textvariable=self.elf_sym_filter_var).pack(side="left", fill="x", expand=True)
         self.elf_sym_filter_var.trace_add("write", lambda *_: self._render_elf_symbols_table())
+        ttk.Button(
+            imp_bar,
+            text="📚 Librerie (.so)…",
+            style="Chip.TButton",
+            command=self.open_custom_libs_dialog,
+        ).pack(side="right", padx=(6, 0))
 
         self.elf_sym_tree = ttk.Treeview(self.elf_imp_tab, columns=("kind", "name", "info"), show="headings", height=9)
         self.elf_sym_tree.heading("kind", text="Tipo")
@@ -735,6 +763,10 @@ class LayoutMixin:
             vw_bar, text="⊘ NOP", style="Chip.TButton", command=self._vw_nop_selected
         )
         self.btn_vw_nop.pack(side="left", padx=2)
+        self.btn_vw_stop_wp = ttk.Button(
+            vw_bar, text="🛑 Ferma WP", style="Chip.TButton", command=self._clear_all_watchpoints
+        )
+        self.btn_vw_stop_wp.pack(side="left", padx=2)
         self.btn_vw_clear = ttk.Button(
             vw_bar, text="🧹 Pulisci", style="Chip.TButton", command=self._clear_var_access_tab
         )
@@ -784,6 +816,7 @@ class LayoutMixin:
         self.var_summary_tree.pack(side="left", fill="both", expand=True)
         vws_vs.pack(side="right", fill="y")
         self.var_summary_tree.bind("<Double-1>", lambda _e: self._vw_jump_selected())
+        self.var_summary_tree.bind("<Button-3>", self._on_vw_right_click)
 
         vw_bot = ttk.Frame(vw_split, style="Surface.TFrame", padding=(0, 4, 0, 0))
         vw_split.add(vw_bot, weight=2)
@@ -1470,11 +1503,6 @@ class LayoutMixin:
 
         self.elf_sec_tree.heading("prop", text=t("col_prop"))
         self.elf_sec_tree.heading("val", text=t("col_val"))
-        self.elf_sect_tree.heading("name", text=t("col_sec"))
-        self.elf_sect_tree.heading("addr", text=t("col_addr"))
-        self.elf_sect_tree.heading("size", text=t("col_size"))
-        self.elf_sect_tree.heading("perms", text=t("col_perms"))
-        self.elf_sect_tree.heading("ent", text=t("col_ent"))
         self.elf_sym_tree.heading("kind", text=t("col_kind"))
         self.elf_sym_tree.heading("name", text=t("col_sym"))
         self.elf_sym_tree.heading("info", text=t("col_details"))
@@ -1704,6 +1732,10 @@ class LayoutMixin:
             self.func_tree.tag_configure("data_hdr", background=p["bg_elevated"], foreground=p["accent_fg"])
             self.func_tree.tag_configure("data_ptr", foreground=p["orange_fg"])
             self.func_tree.tag_configure("data_item", foreground=p["user_cmt_fg"])
+        if hasattr(self, "elf_entropy_canvas"):
+            self.lbl_entropy_summary.config(bg=p["bg_surface"], fg=p["text_muted"])
+            self.elf_entropy_canvas.config(bg=p["bg_console"], highlightbackground=p["border"])
+            self._draw_entropy_chart()
         self._apply_tools_theme(p)
         self._refresh_control_states()
         if self.disasm_view.rows:
@@ -1808,11 +1840,19 @@ class LayoutMixin:
         self.root.bind("<F2>", lambda _: self._shortcut_toggle_bp())
         self.root.bind("<Control-f>", lambda _: self.search_entry.focus_set())
         self.root.bind("<Control-g>", lambda _: self._goto_address_dialog())
+        # Shortcut stile IDA + Ghidra (N / L = Rinomina, G = Go To, X / Ctrl+Shift+F = XREFs, Alt+Left = Indietro)
         self.root.bind("<Key-n>", lambda _: None if self._is_typing_focus() else self._shortcut_rename())
         self.root.bind("<Key-N>", lambda _: None if self._is_typing_focus() else self._shortcut_rename())
+        self.root.bind("<Key-l>", lambda _: None if self._is_typing_focus() else self._shortcut_rename())
+        self.root.bind("<Key-L>", lambda _: None if self._is_typing_focus() else self._shortcut_rename())
+        self.root.bind("<Key-g>", lambda _: None if self._is_typing_focus() else self._goto_address_dialog())
+        self.root.bind("<Key-G>", lambda _: None if self._is_typing_focus() else self._goto_address_dialog())
         self.root.bind("<semicolon>", lambda _: None if self._is_typing_focus() else self._shortcut_comment())
         self.root.bind("<Key-x>", lambda _: None if self._is_typing_focus() else self._shortcut_xrefs())
         self.root.bind("<Key-X>", lambda _: None if self._is_typing_focus() else self._shortcut_xrefs())
+        self.root.bind("<Control-Shift-F>", lambda _: self._shortcut_xrefs())
+        self.root.bind("<Control-Shift-f>", lambda _: self._shortcut_xrefs())
+        self.root.bind("<Alt-Left>", lambda _: self._studio_navigate_back())
         self.root.bind("<space>", self._on_space_shortcut)
 
     def _on_space_shortcut(self, _e):
@@ -1985,22 +2025,90 @@ class LayoutMixin:
         self.imp_count_var.set(f"{len(rows_data)} imp.")
 
     def _populate_elf_info(self, elf_info: dict):
+        import re as _re
+
         for iid in self.elf_sec_tree.get_children():
             self.elf_sec_tree.delete(iid)
         for prop, val in elf_info.get("security", []):
             self.elf_sec_tree.insert("", "end", values=(prop, val))
 
-        for iid in self.elf_sect_tree.get_children():
-            self.elf_sect_tree.delete(iid)
+        chart_rows: list[tuple[str, float, str]] = []
         for sec in elf_info.get("sections", []):
-            self.elf_sect_tree.insert(
-                "",
-                "end",
-                values=(sec["name"], sec["addr"], sec["offset"], sec["size"], sec["perms"], sec["entropy"]),
+            name = str(sec.get("name", ""))
+            ent_raw = str(sec.get("entropy", "0"))
+            m = _re.search(r"(\d+(?:\.\d+)?)", ent_raw)
+            ent_val = float(m.group(1)) if m else 0.0
+            if ent_val > 0.0 or name in (".text", ".rodata", ".data", ".bss", ".packed", "UPX0", "UPX1"):
+                chart_rows.append((name, min(8.0, max(0.0, ent_val)), str(sec.get("size", ""))))
+        self._elf_entropy_data = chart_rows
+        if chart_rows:
+            max_sec = max(chart_rows, key=lambda r: r[1])
+            self.lbl_entropy_summary.config(
+                text=f"Sezioni: {len(chart_rows)}  |  Picco: {max_sec[1]:.2f} ({max_sec[0]})  |  🟢 <6.5  🟠 ≥6.5  🔴 ≥7.2"
             )
+        else:
+            self.lbl_entropy_summary.config(text="Nessuna sezione con dati da visualizzare.")
+        self._draw_entropy_chart()
 
         self.elf_symbols_cache = elf_info.get("symbols", [])
         self._render_elf_symbols_table()
+
+    def _draw_entropy_chart(self):
+        if not hasattr(self, "elf_entropy_canvas"):
+            return
+        cv = self.elf_entropy_canvas
+        cv.delete("all")
+        w = max(cv.winfo_width(), 320)
+        h = max(cv.winfo_height(), 160)
+        p = self.palette
+        mono = get_mono_font_family()
+
+        rows = getattr(self, "_elf_entropy_data", [])
+        if not rows:
+            cv.create_text(
+                w // 2,
+                h // 2,
+                text="Carica un binario ELF/PE per visualizzare il grafico dell'entropia",
+                fill=p["text_muted"],
+                font=(mono, 9),
+            )
+            return
+
+        if len(rows) > 18:
+            rows = sorted(rows, key=lambda r: r[1], reverse=True)[:18]
+
+        pad_l, pad_r, pad_t, pad_b = 38, 14, 18, 42
+        plot_w = max(60, w - pad_l - pad_r)
+        plot_h = max(60, h - pad_t - pad_b)
+
+        def _y_for(val: float) -> float:
+            return pad_t + plot_h * (1.0 - (val / 8.0))
+
+        for tick in (0.0, 2.0, 4.0, 6.0, 8.0):
+            y = _y_for(tick)
+            cv.create_line(pad_l, y, pad_l + plot_w, y, fill=p["border"], dash=(2, 4))
+            cv.create_text(pad_l - 6, y, text=f"{tick:.0f}", fill=p["text_muted"], anchor="e", font=(mono, 8))
+
+        y_hi = _y_for(6.5)
+        cv.create_line(pad_l, y_hi, pad_l + plot_w, y_hi, fill="#F59E0B", dash=(4, 3))
+        y_pk = _y_for(7.2)
+        cv.create_line(pad_l, y_pk, pad_l + plot_w, y_pk, fill="#EF4444", dash=(4, 3))
+
+        n = len(rows)
+        slot_w = plot_w / max(1, n)
+        bar_w = max(8.0, min(38.0, slot_w * 0.64))
+        y_zero = _y_for(0.0)
+
+        for idx, (sname, ent, _sz) in enumerate(rows):
+            cx = pad_l + (idx + 0.5) * slot_w
+            x0 = cx - bar_w / 2
+            x1 = cx + bar_w / 2
+            y_top = _y_for(ent)
+            color = "#EF4444" if ent >= 7.2 else ("#F59E0B" if ent >= 6.5 else "#10B981")
+            cv.create_rectangle(x0, y_top, x1, y_zero, fill=color, outline="")
+            cv.create_text(cx, max(10, y_top - 7), text=f"{ent:.2f}", fill=p["text_main"], font=(mono, 7, "bold"))
+            short_n = sname[:8] + "…" if len(sname) > 9 else sname
+            cv.create_text(cx, y_zero + 10, text=short_n, fill=p["text_muted"], font=(mono, 7), anchor="n")
 
     def _update_mode_switch_style(self):
         if not hasattr(self, "btn_mode_static"):

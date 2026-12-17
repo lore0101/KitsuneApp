@@ -13,6 +13,7 @@ import traceback
 from typing import Any, Dict, List, Optional, Tuple
 
 from gdb_backend.mi_parser import GdbMIParser
+from other_tools.gef_engine import GefEngine
 from other_tools.mem_scanner import MemScanHit, NEXT_SCAN_MODES, SCAN_TYPES
 from other_tools.unpacker_engine import UnpackerEngine
 from static_engine.cpp_struct_engine import CppDemangler, StructDef
@@ -45,8 +46,8 @@ PYTHON_CONSOLE_SNIPPETS: Dict[str, str] = {
         "    print('Nessun CFG attivo. Apri una funzione prima.')\n"
         "else:\n"
         "    print(f'Funzione: {demangle(cfg.func_name)} | Blocchi: {len(cfg.blocks)} | Archi: {len(cfg.edges)}')\n"
-        "    for blk in cfg.blocks[:15]:\n"
-        "        print(f'  BB 0x{blk.start_addr:x} -> 0x{blk.end_addr:x} ({len(blk.instructions)} insn)')\n"
+        "    for blk in list(cfg.blocks.values())[:15]:\n"
+        "        print(f'  BB 0x{blk.start_addr:x} -> 0x{blk.end_addr:x} ({len(blk.insn_addrs)} insn)')\n"
     ),
     "Cerca Pattern AOB (es. 55 48 89 e5)": (
         "# Cerca un pattern di byte con wildcard (??) nel binario caricato\n"
@@ -314,7 +315,7 @@ class ToolsMixin:
             return
         size = max(1, st.total_size)
 
-        if self.gdb.alive and not getattr(self, "inferior_busy", False):
+        if self.gdb.alive:
             py_body = (
                 "import gdb\n"
                 f"addr = int(gdb.parse_and_eval({expr!r})) & 0xFFFFFFFFFFFFFFFF\n"
@@ -422,6 +423,8 @@ class ToolsMixin:
         if not info:
             return
         addr_hex, _fname, _sz = info
+        if hasattr(self, "_focus_hexdump_tab"):
+            self._focus_hexdump_tab()
         self._inspect_hex_dump(addr_hex)
 
     # =====================================================================
@@ -476,10 +479,15 @@ class ToolsMixin:
         ).pack(side=tk.LEFT, padx=(8, 4))
         ttk.Button(sbar, text="⚡ Next Scan", command=self._run_next_scan).pack(side=tk.LEFT, padx=2)
         ttk.Button(sbar, text="↺ Reset", command=self._reset_mem_scan).pack(side=tk.LEFT, padx=2)
+        self.scan_all_ram_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(sbar, text="Tutta la RAM (RO+RW)", variable=self.scan_all_ram_var).pack(side=tk.LEFT, padx=(8, 2))
 
+        scan_prog_row = tk.Frame(self.tab_mem_scan, bg=p["bg_app"])
+        scan_prog_row.pack(fill=tk.X)
+        self._scan_prog_row = scan_prog_row
         self.lbl_scan_status = tk.Label(
-            self.tab_mem_scan,
-            text="Pronto. Avvia GDB per scansione RAM live oppure usa First Scan offline sul binario.",
+            scan_prog_row,
+            text="Pronto. Avvia GDB per scansione RAM completa (RO+RW) oppure usa First Scan offline sul binario.",
             bg=p["bg_app"],
             fg=p["text_muted"],
             anchor="w",
@@ -487,7 +495,9 @@ class ToolsMixin:
             pady=2,
             font=("Monospace", 8),
         )
-        self.lbl_scan_status.pack(fill=tk.X)
+        self.lbl_scan_status.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.scan_progress = ttk.Progressbar(scan_prog_row, mode="indeterminate", length=140)
+        self.scan_progress.pack(side=tk.RIGHT, padx=(4, 8), pady=2)
 
         stree_frame = tk.Frame(self.tab_mem_scan, bg=p["bg_app"])
         stree_frame.pack(fill=tk.BOTH, expand=True)
@@ -685,6 +695,70 @@ class ToolsMixin:
         uvsb.pack(side=tk.RIGHT, fill=tk.Y)
         self.unpack_tree.bind("<Double-1>", self._on_unpack_sec_double_click)
 
+        # --- TAB GEF TOOLKIT (ispirata a bata24/gef) ---
+        self.tab_gef = ttk.Frame(self.right_nb)
+        self.right_nb.add(self.tab_gef, text=f"⚡ {self.tr.t('tab_gef')}")
+
+        gbar1 = tk.Frame(self.tab_gef, bg=p["bg_elevated"], padx=6, pady=4)
+        gbar1.pack(fill=tk.X)
+        self._gef_bar1 = gbar1
+
+        self.lbl_gef_tele = tk.Label(gbar1, text="Telescope:", bg=p["bg_elevated"], fg=p["text_muted"], font=("Sans", 8, "bold"))
+        self.lbl_gef_tele.pack(side=tk.LEFT)
+        self.gef_tele_var = tk.StringVar(value="$rsp")
+        self.gef_tele_ent = tk.Entry(
+            gbar1,
+            textvariable=self.gef_tele_var,
+            bg=p["bg_surface"],
+            fg=p["text_main"],
+            insertbackground=p["text_main"],
+            relief=tk.FLAT,
+            font=(mono, 9),
+            width=12,
+        )
+        self.gef_tele_ent.pack(side=tk.LEFT, padx=(4, 4))
+        self.gef_tele_ent.bind("<Return>", lambda _e: self._gef_run_telescope())
+        ttk.Button(gbar1, text="🔭 Telescope", style="Accent.TButton", command=self._gef_run_telescope).pack(side=tk.LEFT, padx=2)
+        ttk.Button(gbar1, text="🐤 Canary", command=self._gef_run_canary).pack(side=tk.LEFT, padx=2)
+        ttk.Button(gbar1, text="📋 GOT Live", command=self._gef_run_got).pack(side=tk.LEFT, padx=2)
+        ttk.Button(gbar1, text="📦 Heap", command=self._gef_run_heap).pack(side=tk.LEFT, padx=2)
+        ttk.Button(gbar1, text="🛡 Bypass ptrace", command=self._gef_bypass_ptrace).pack(side=tk.LEFT, padx=2)
+
+        self.lbl_gef_pat = tk.Label(gbar1, text="Input:", bg=p["bg_elevated"], fg=p["text_muted"], font=("Sans", 8, "bold"))
+        self.lbl_gef_pat.pack(side=tk.LEFT, padx=(8, 2))
+        self.gef_query_var = tk.StringVar(value="128")
+        self.gef_query_ent = tk.Entry(
+            gbar1,
+            textvariable=self.gef_query_var,
+            bg=p["bg_surface"],
+            fg=p["text_main"],
+            insertbackground=p["text_main"],
+            relief=tk.FLAT,
+            font=(mono, 9),
+            width=14,
+        )
+        self.gef_query_ent.pack(side=tk.LEFT, padx=2)
+        ttk.Button(gbar1, text="🧬 Crea", command=self._gef_pattern_create).pack(side=tk.LEFT, padx=1)
+        ttk.Button(gbar1, text="🎯 Offset", command=self._gef_pattern_offset).pack(side=tk.LEFT, padx=1)
+        ttk.Button(gbar1, text="🔎 Syscall", command=self._gef_syscall_search).pack(side=tk.LEFT, padx=1)
+        ttk.Button(gbar1, text="🔓 Decode", command=self._gef_smart_decode).pack(side=tk.LEFT, padx=1)
+
+        self.gef_output = scrolledtext.ScrolledText(
+            self.tab_gef,
+            bg=p["bg_console"],
+            fg=p["text_main"],
+            font=(mono, 9),
+            relief=tk.FLAT,
+            height=9,
+            state=tk.DISABLED,
+        )
+        self.gef_output.pack(fill=tk.BOTH, expand=True)
+        self._gef_write_output(
+            "⚡ GEF Toolkit (ispirato a bata24/gef) pronto.\n"
+            "• Live GDB: Telescope ($rsp/$rdi/0x...), Stack Canary (fs:0x28), GOT Live, Heap Chunks.\n"
+            "• Offline CTF: Pattern Create (es. 128), Pattern Offset (es. 0x41306141), Syscall Search (es. execve o 59)."
+        )
+
     # --- Azioni Scanner RAM ---
     def _pe_extra_scan_regions(self) -> List[Tuple[int, int, str]]:
         """Restituisce le sezioni scrivibili/dati del PE mappate a runtime (per Wine/Windows GDB remoto)."""
@@ -699,22 +773,35 @@ class ToolsMixin:
             regs.append((rt_start, rt_end, f"PE:{s.name}"))
         return regs
 
+    def _scan_set_busy(self, busy: bool):
+        if not hasattr(self, "scan_progress"):
+            return
+        if busy:
+            self.scan_progress.config(mode="indeterminate")
+            self.scan_progress.start(12)
+        else:
+            self.scan_progress.stop()
+            self.scan_progress.config(mode="determinate", maximum=100, value=100)
+
     def _run_unknown_scan(self):
         vtype = self.scan_type_var.get().strip()
         if self.gdb.alive and not getattr(self, "inferior_busy", False):
+            self._scan_set_busy(True)
             cmd = self.mem_scanner.build_gdb_unknown_scan_command(
                 vtype, extra_regions=self._pe_extra_scan_regions()
             )
             self.gdb.send_raw(cmd)
-            self.lbl_scan_status.config(text="Acquisizione snapshot RAM per Unknown Scan in corso...")
+            self.lbl_scan_status.config(text="⏳ Acquisizione snapshot RAM per Unknown Scan in corso...")
             return
         if not self.addr_mapper:
             self.lbl_scan_status.config(text="Carica un binario o avvia GDB prima di fare Unknown Scan.")
             return
+        self._scan_set_busy(True)
         tot = self.mem_scanner.unknown_scan_offline(self.addr_mapper, self.project_db, vtype)
+        self._scan_set_busy(False)
         self.scan_tree.delete(*self.scan_tree.get_children())
         self.lbl_scan_status.config(
-            text=f"[OFFLINE] Unknown Scan pronto ({tot // 1024} KB). Ora usa Next Scan (changed/decreased/increased)!"
+            text=f"✅ [OFFLINE] Unknown Scan pronto ({tot // 1024} KB). Ora usa Next Scan (changed/decreased/increased)!"
         )
 
     def _run_first_scan(self):
@@ -727,19 +814,24 @@ class ToolsMixin:
             return
 
         if self.gdb.alive and not getattr(self, "inferior_busy", False):
+            self._scan_set_busy(True)
+            inc_ro = bool(getattr(self, "scan_all_ram_var", None) and self.scan_all_ram_var.get())
             cmd = self.mem_scanner.build_gdb_first_scan_command(
-                val_str, vtype, max_hits=500, extra_regions=self._pe_extra_scan_regions()
+                val_str, vtype, max_hits=500, extra_regions=self._pe_extra_scan_regions(), include_readonly=inc_ro
             )
             self.gdb.send_raw(cmd)
-            self.lbl_scan_status.config(text=f"First Scan live in corso per {val_str} ({vtype})...")
+            scope = "Tutta la RAM (RO+RW)" if inc_ro else "RAM scrivibile (RW)"
+            self.lbl_scan_status.config(text=f"⏳ First Scan live in corso [{scope}] per {val_str} ({vtype})...")
             return
 
         if not self.addr_mapper:
             self.lbl_scan_status.config(text="Carica un binario o avvia GDB prima di scansionare.")
             return
+        self._scan_set_busy(True)
         hits = self.mem_scanner.scan_offline(self.addr_mapper, self.project_db, val_str, vtype, is_next=False)
+        self._scan_set_busy(False)
         self._render_scan_hits(hits)
-        self.lbl_scan_status.config(text=f"[OFFLINE] First Scan completato: {len(hits)} risultati.")
+        self.lbl_scan_status.config(text=f"✅ [OFFLINE] First Scan completato: {len(hits)} risultati.")
 
     def _run_next_scan(self):
         if not self.mem_scanner.hits and not self.mem_scanner.unknown_active:
@@ -756,37 +848,45 @@ class ToolsMixin:
                 return
 
         if self.gdb.alive and not getattr(self, "inferior_busy", False):
+            self._scan_set_busy(True)
             if self.mem_scanner.unknown_active:
                 cmd = self.mem_scanner.build_gdb_unknown_next_command(mode, val_str, vtype, max_hits=500)
                 self.gdb.send_raw(cmd)
-                self.lbl_scan_status.config(text=f"Unknown → Next Scan ({mode}) live in corso...")
+                self.lbl_scan_status.config(text=f"⏳ Unknown → Next Scan ({mode}) live in corso...")
             else:
                 cmd = self.mem_scanner.build_gdb_next_scan_command(mode, val_str, vtype)
                 self.gdb.send_raw(cmd)
-                self.lbl_scan_status.config(text=f"Next Scan ({mode}) live in corso su {len(self.mem_scanner.hits)} indirizzi...")
+                self.lbl_scan_status.config(text=f"⏳ Next Scan ({mode}) live in corso su {len(self.mem_scanner.hits)} indirizzi...")
             return
 
+        self._scan_set_busy(True)
         if self.mem_scanner.unknown_active:
             hits = self.mem_scanner.unknown_next_offline(self.addr_mapper, self.project_db, mode, val_str, vtype)
+            self._scan_set_busy(False)
             self._render_scan_hits(hits)
-            self.lbl_scan_status.config(text=f"[OFFLINE] Unknown → Next Scan ({mode}): {len(hits)} risultati.")
+            self.lbl_scan_status.config(text=f"✅ [OFFLINE] Unknown → Next Scan ({mode}): {len(hits)} risultati.")
             return
 
         hits = self.mem_scanner.scan_offline(
             self.addr_mapper, self.project_db, val_str, vtype, mode=mode, is_next=True
         )
+        self._scan_set_busy(False)
         self._render_scan_hits(hits)
-        self.lbl_scan_status.config(text=f"[OFFLINE] Next Scan ({mode}): {len(hits)} risultati rimasti.")
+        self.lbl_scan_status.config(text=f"✅ [OFFLINE] Next Scan ({mode}): {len(hits)} risultati rimasti.")
 
     def _reset_mem_scan(self):
         self.mem_scanner.reset()
         self.scan_tree.delete(*self.scan_tree.get_children())
+        if hasattr(self, "scan_progress"):
+            self.scan_progress.stop()
+            self.scan_progress.config(mode="determinate", value=0)
         self.lbl_scan_status.config(text="Scanner resettato.")
 
     def _on_scan_json_received(self, payload: Dict[str, Any]):
+        self._scan_set_busy(False)
         ok, msg, hits = self.mem_scanner.apply_gdb_scan_payload(payload)
         self._render_scan_hits(hits)
-        self.lbl_scan_status.config(text=msg if ok else f"Errore Scanner: {msg}")
+        self.lbl_scan_status.config(text=f"✅ {msg}" if ok else f"❌ Errore Scanner: {msg}")
 
     def _render_scan_hits(self, hits: List[MemScanHit]):
         self.scan_tree.delete(*self.scan_tree.get_children())
@@ -822,9 +922,14 @@ class ToolsMixin:
         if not hit:
             return
         sz = max(1, len(bytes.fromhex(hit.raw_hex))) if hit.raw_hex else 4
+        st_addr = hit.address
+        if self.addr_mapper is not None:
+            norm_st, _ = self.addr_mapper.normalize_address(hit.address)
+            if norm_st is not None:
+                st_addr = norm_st
         self._open_variable_access_dialog(
             title_label=f"RAM {hit.addr_hex} ({hit.vtype}={hit.value_str})",
-            static_addr=hit.address,
+            static_addr=st_addr,
             runtime_expr=hit.addr_hex,
             size_bytes=sz,
         )
@@ -840,6 +945,8 @@ class ToolsMixin:
         hit = self._scan_selected_hit()
         if not hit:
             return
+        if hasattr(self, "_focus_hexdump_tab"):
+            self._focus_hexdump_tab()
         self._inspect_hex_dump(hit.addr_hex)
 
     def _scan_ctx_write_value(self):
@@ -900,6 +1007,11 @@ class ToolsMixin:
             }
         )
         ok, out = execute_kitsune_script(code, self._py_namespace)
+        if not ok:
+            from errors import classify_python_script_error, format_error_report
+
+            ecode, edetail = classify_python_script_error(out)
+            out = f"{out.rstrip()}\n\n{format_error_report(ecode, edetail)}\n"
         self.py_output.config(state=tk.NORMAL)
         self.py_output.insert(tk.END, f"{'─' * 40}\n{out}\n")
         self.py_output.see(tk.END)
@@ -1098,17 +1210,115 @@ class ToolsMixin:
         ):
             self._start_async_load(out_path)
 
+    # --- Azioni GEF Toolkit (bata24/gef) ---
+    def _gef_write_output(self, text: str):
+        if not hasattr(self, "gef_output"):
+            return
+        self.gef_output.config(state=tk.NORMAL)
+        self.gef_output.delete("1.0", tk.END)
+        self.gef_output.insert("1.0", text + "\n")
+        self.gef_output.config(state=tk.DISABLED)
+
+    def _gef_run_telescope(self):
+        if not self.gdb.alive or getattr(self, "inferior_busy", False):
+            self._gef_write_output("Avvia o metti in pausa il processo in GDB prima di eseguire Telescope.")
+            return
+        expr = self.gef_tele_var.get().strip() or "$rsp"
+        self.gdb.send_raw(GefEngine.build_gdb_telescope_command(expr, count=14, depth=4))
+
+    def _gef_run_canary(self):
+        if not self.gdb.alive or getattr(self, "inferior_busy", False):
+            self._gef_write_output("Avvia o metti in pausa il processo in GDB per leggere lo Stack Canary live.")
+            return
+        self.gdb.send_raw(GefEngine.build_gdb_canary_command())
+
+    def _gef_run_got(self):
+        if not self.gdb.alive or getattr(self, "inferior_busy", False):
+            self._gef_write_output("Avvia o metti in pausa il processo in GDB per ispezionare la GOT live.")
+            return
+        entries = []
+        if self.static_prog and self.static_prog.imports_by_got:
+            for gaddr, imp in sorted(self.static_prog.imports_by_got.items()):
+                rt_g = self.addr_mapper.static_to_runtime(gaddr) if self.addr_mapper else gaddr
+                entries.append((imp.name, rt_g))
+        self.gdb.send_raw(GefEngine.build_gdb_got_command(entries))
+
+    def _gef_run_heap(self):
+        if not self.gdb.alive or getattr(self, "inferior_busy", False):
+            self._gef_write_output("Avvia o metti in pausa il processo in GDB per ispezionare l'Heap.")
+            return
+        self.gdb.send_raw(GefEngine.build_gdb_heap_command())
+
+    def _gef_bypass_ptrace(self):
+        if not self.gdb.alive:
+            self._gef_write_output("Avvia prima GDB (carica un binario ELF) per armare il bypass anti-debug ptrace.")
+            return
+        for cmd in GefEngine.build_gdb_bypass_ptrace_commands():
+            self.gdb.send_raw(cmd)
+        self._gef_write_output(
+            "🛡 Bypass Anti-Debug ptrace ARMATO in GDB!\n"
+            "Ogni chiamata `ptrace(...)` (sia libc sia syscall diretta) riceverà automaticamente `$rax = 0`.\n"
+            "Ora premi F9 (Continua) per superare il controllo anti-debug."
+        )
+        self._log_gdb("[GEF] Bypass anti-debug ptrace armato (catch syscall ptrace -> $rax=0).\n", "sys")
+
+    def _gef_smart_decode(self):
+        q = self.gef_query_var.get().strip()
+        self._gef_write_output(GefEngine.smart_decode(q))
+
+    def _gef_pattern_create(self):
+        raw_q = self.gef_query_var.get().strip() or "128"
+        try:
+            n = int(raw_q, 0)
+        except ValueError:
+            n = 128
+        pat = GefEngine.pattern_create(n)
+        self._gef_write_output(f"🧬 Cyclic Pattern ({len(pat)} bytes):\n{pat}")
+
+    def _gef_pattern_offset(self):
+        q = self.gef_query_var.get().strip()
+        off = GefEngine.pattern_offset(q)
+        if off is None:
+            self._gef_write_output(f"🎯 Pattern Offset: '{q}' non trovato nel pattern ciclico.")
+        else:
+            self._gef_write_output(f"🎯 Pattern Offset per '{q}' = {off} bytes (0x{off:x})")
+
+    def _gef_syscall_search(self):
+        q = self.gef_query_var.get().strip()
+        if q.isdigit() and int(q) > 400:
+            q = ""
+        rows = GefEngine.search_syscalls_x64(q)
+        if not rows:
+            self._gef_write_output(f"🔎 Nessuna syscall x86-64 trovata per '{q}'.")
+            return
+        lines = [f"🔎 Linux x86-64 Syscalls ({len(rows)} risultati per {q or '*'}):"]
+        for num, name, sig in rows:
+            lines.append(f"  rax={num:<3d} (0x{num:02x})  {name:<18} {sig}")
+        self._gef_write_output("\n".join(lines))
+
+    def _on_gef_json_received(self, payload: Dict[str, Any]):
+        if not payload or not payload.get("ok"):
+            err = (payload or {}).get("error", "Errore comando GEF.")
+            self._gef_write_output(f"Errore GEF: {err}")
+            return
+        title = str(payload.get("title", "⚡ GEF"))
+        lines = payload.get("lines", [])
+        self._gef_write_output(f"{title}\n{'─' * 56}\n" + "\n".join(str(x) for x in lines))
+
     # --- Tema & Lingua Live ---
     def _apply_tools_theme(self, p: dict):
-        for frm in ("_structs_bar1", "_structs_bar2", "_scan_bar", "_scan_act_bar", "_py_bar", "_unpack_bar"):
+        for frm in ("_structs_bar1", "_structs_bar2", "_scan_bar", "_scan_act_bar", "_py_bar", "_unpack_bar", "_gef_bar1"):
             w = getattr(self, frm, None)
             if w:
                 w.config(bg=p["bg_elevated"])
-        for frm in ("_structs_tree_frame", "_scan_tree_frame", "_unpack_tree_frame"):
+        for frm in ("_structs_tree_frame", "_scan_tree_frame", "_unpack_tree_frame", "_scan_prog_row"):
             w = getattr(self, frm, None)
             if w:
                 w.config(bg=p["bg_app"])
-        for lbl in ("lbl_struct_sel", "lbl_struct_addr", "lbl_scan_val", "lbl_py_snip", "lbl_dump_addr_u", "lbl_dump_sz_u"):
+        for lbl in (
+            "lbl_struct_sel", "lbl_struct_addr", "lbl_scan_val", "lbl_py_snip",
+            "lbl_dump_addr_u", "lbl_dump_sz_u", "lbl_gef_tele", "lbl_gef_pat",
+        ):
             w = getattr(self, lbl, None)
             if w:
                 w.config(bg=p["bg_elevated"], fg=p["text_muted"])
@@ -1118,7 +1328,10 @@ class ToolsMixin:
                 w.config(bg=p["bg_app"], fg=p["text_muted"])
         if hasattr(self, "lbl_unpack_verdict"):
             self.lbl_unpack_verdict.config(bg=p["bg_app"], fg=p["text_main"])
-        for ent in ("struct_addr_entry", "scan_val_entry", "unpack_dump_addr_ent", "unpack_dump_sz_ent"):
+        for ent in (
+            "struct_addr_entry", "scan_val_entry", "unpack_dump_addr_ent",
+            "unpack_dump_sz_ent", "gef_tele_ent", "gef_query_ent",
+        ):
             w = getattr(self, ent, None)
             if w:
                 w.config(bg=p["bg_surface"], fg=p["text_main"], insertbackground=p["text_main"])
@@ -1126,6 +1339,8 @@ class ToolsMixin:
             self.py_editor.config(bg=p["bg_surface"], fg=p["text_main"], insertbackground=p["text_main"])
         if hasattr(self, "py_output"):
             self.py_output.config(bg=p["bg_console"], fg=p["text_main"])
+        if hasattr(self, "gef_output"):
+            self.gef_output.config(bg=p["bg_console"], fg=p["text_main"])
 
     def _apply_tools_language(self):
         if hasattr(self, "tab_structs") and hasattr(self, "top_right_nb"):
@@ -1136,6 +1351,8 @@ class ToolsMixin:
             self.right_nb.tab(self.tab_py_console, text=f"🐍 {self.tr.t('tab_py_console')}")
         if hasattr(self, "tab_unpacker") and hasattr(self, "right_nb"):
             self.right_nb.tab(self.tab_unpacker, text=f"📦 {self.tr.t('tab_unpacker')}")
+        if hasattr(self, "tab_gef") and hasattr(self, "right_nb"):
+            self.right_nb.tab(self.tab_gef, text=f"⚡ {self.tr.t('tab_gef')}")
 
     # =====================================================================
     # 3. FINESTRA ISPETTORE COMPLETO VARIABILE / DATO GLOBALE
@@ -1160,7 +1377,7 @@ class ToolsMixin:
         raw_bytes = b""
         source_lbl = "OFFLINE (ELF/PE)"
         if self.addr_mapper:
-            _, eff_bytes, _ = HexInspector.read_effective_bytes(self.addr_mapper, self.project_db, st_addr, 32)
+            _, eff_bytes, _ = HexInspector.read_effective_bytes(self.addr_mapper, self.project_db, st_addr, 64)
             if eff_bytes:
                 raw_bytes = eff_bytes
 
@@ -1201,12 +1418,21 @@ class ToolsMixin:
                 self._inspect_hex_dump(hex(rt_addr if self.gdb.alive else st_addr)),
             ),
             on_refresh=lambda: self._request_live_data_inspect(st_addr, rt_addr),
+            on_follow_ptr=self._follow_pointer_in_inspector,
         )
         self._active_data_inspector = (st_addr, dlg)
 
         # Se GDB è attivo e fermo, aggiorna automaticamente con i byte REALI dalla RAM live!
         if self.gdb.alive and not getattr(self, "inferior_busy", False):
             self._request_live_data_inspect(st_addr, rt_addr)
+
+    def _follow_pointer_in_inspector(self, ptr_addr: int):
+        """Segue un puntatore (es. 0x5555... o 0x7fff...) aprendo l'ispezione live anche fuori dalla sezione originale."""
+        st_a, _ = self.addr_mapper.normalize_address(ptr_addr) if self.addr_mapper else (None, ptr_addr)
+        target_st = st_a if (st_a is not None and self.addr_mapper.section_at_vaddr(st_a) is not None) else ptr_addr
+        self.open_data_inspector_dialog(target_st)
+        if self.gdb.alive and not getattr(self, "inferior_busy", False):
+            self._request_live_data_inspect(target_st, ptr_addr)
 
     def _data_inspector_rename(self, st_addr: int, dlg):
         ds = self.static_prog.data_symbols_by_addr.get(st_addr) if self.static_prog else None
@@ -1230,7 +1456,7 @@ class ToolsMixin:
             return
         py_body = (
             "import gdb\n"
-            f"raw = bytes(gdb.selected_inferior().read_memory({rt_addr}, 32))\n"
+            f"raw = bytes(gdb.selected_inferior().read_memory({rt_addr}, 64))\n"
             f"_out = {{'ok': True, 'st_addr': {st_addr}, 'rt_addr': {rt_addr}, 'hex': raw.hex()}}\n"
         )
         self.gdb.send_python_json(self.DATA_INSPECT_MARKER_START, self.DATA_INSPECT_MARKER_END, py_body)
@@ -1317,21 +1543,73 @@ def build_data_inspector_report(
             decoded.append(("int64 / uint64", f"{i64} / {u64}", f"0x{u64:016x}"))
             decoded.append(("double (f64)", f"{f64:.8g}", "IEEE-754 64-bit"))
 
-            # Risoluzione automatica del puntatore 64-bit
-            ptr_note = "Indirizzo nullo (NULL)" if u64 == 0 else "Puntatore / valore 64-bit"
-            if u64 != 0 and prog is not None:
-                if u64 in prog.functions_by_addr:
-                    fn = prog.functions_by_addr[u64]
-                    fn_disp = project_db.display_func_name(fn.orig_name, fn.start_addr) if project_db else fn.orig_name
-                    ptr_note = f"⚡ Punta alla funzione: {fn_disp}"
-                elif u64 in prog.strings_by_vaddr:
-                    s_val = prog.strings_by_vaddr[u64].value[:50]
-                    ptr_note = f'🔤 Punta alla stringa: "{s_val}"'
-                elif u64 in prog.data_symbols_by_addr:
-                    ds2 = prog.data_symbols_by_addr[u64]
-                    d_disp = project_db.display_data_name(ds2.orig_name, ds2.addr) if project_db else ds2.orig_name
-                    ptr_note = f"📦 Punta al dato: {d_disp}"
-            decoded.append(("Pointer (64-bit)", f"0x{u64:x}", ptr_note))
+            # Scansione di TUTTI i qword (fino a 64B) per rilevare nodi di albero/lista, vtable, struct o hash
+            def _resolve_ptr(val: int) -> Tuple[bool, str, str]:
+                """Ritorna (is_valid_ptr, kind, note)."""
+                if val == 0:
+                    return False, "null", "Indirizzo nullo (NULL)"
+                if prog is not None:
+                    if val in prog.functions_by_addr:
+                        fn = prog.functions_by_addr[val]
+                        fn_disp = project_db.display_func_name(fn.orig_name, fn.start_addr) if project_db else fn.orig_name
+                        return True, "func", f"⚡ Punta alla funzione: {fn_disp}"
+                    if val in prog.strings_by_vaddr:
+                        s_val = prog.strings_by_vaddr[val].value[:50]
+                        return True, "str", f'🔤 Punta alla stringa: "{s_val}"'
+                    if val in prog.data_symbols_by_addr:
+                        ds2 = prog.data_symbols_by_addr[val]
+                        d_disp = project_db.display_data_name(ds2.orig_name, ds2.addr) if project_db else ds2.orig_name
+                        return True, "data", f"📦 Punta al dato: {d_disp}"
+                # Euristica indirizzo RAM valido (stesso segmento PIE/heap/stack vicino a runtime_addr o static_addr)
+                if 0x10000 <= val <= 0x00007FFFFFFFFFFF:
+                    if (runtime_addr and abs(val - runtime_addr) < 0x4000000) or (
+                        static_addr and abs(val - static_addr) < 0x4000000
+                    ):
+                        return True, "near", "🔗 Puntatore interno (stessa area RAM/dati — doppio click per seguire)"
+                return False, "scalar", "Valore numerico / non puntatore"
+
+            is_p0, _k0, ptr0_note = _resolve_ptr(u64)
+            decoded.append(("Pointer (64-bit)", f"0x{u64:x}", ptr0_note))
+
+            found_ptrs: List[Tuple[int, int, str, str]] = []  # (offset, addr, kind, note)
+            if is_p0:
+                found_ptrs.append((0, u64, _k0, ptr0_note))
+            for off in range(8, len(raw_bytes) - 7, 8):
+                qv = _st.unpack_from("<Q", raw_bytes, off)[0]
+                ok_p, pk, pnote = _resolve_ptr(qv)
+                if ok_p:
+                    found_ptrs.append((off, qv, pk, pnote))
+                    decoded.append((f"Pointer (+0x{off:02x})", f"0x{qv:x}", pnote))
+
+            # Classificazione automatica della struttura dati
+            ptr_kinds = [pk for _, _, pk, _ in found_ptrs]
+            nul_pos = raw_bytes.find(b"\x00")
+            s_pref = raw_bytes[:nul_pos] if nul_pos != -1 else raw_bytes[:32]
+            is_ascii_str = len(s_pref) >= 4 and all(32 <= b <= 126 for b in s_pref)
+
+            sec_low = (section or "").lower()
+            if kind == "GOT" or sec_low.startswith((".got", ".idata")):
+                struct_guess = f"📋 Tabella GOT / IAT ({section or 'GOT'} — puntatore a funzione esterna)"
+            elif len(found_ptrs) >= 3 and all(pk == "func" for pk in ptr_kinds[:3]):
+                struct_guess = f"⚡ VTable / Tabella Funzioni ({len(found_ptrs)} puntatori a codice)"
+            elif len(found_ptrs) >= 3 and all(pk == "str" for pk in ptr_kinds[:3]):
+                struct_guess = f"🔤 Array di Stringhe (`char *[]`, {len(found_ptrs)} puntatori)"
+            elif len(found_ptrs) >= 2 and any(pk in ("data", "near") for pk in ptr_kinds):
+                offs_s = ", ".join(f"+0x{o:02x}" for o, _, _, _ in found_ptrs[:4])
+                struct_guess = f"🌳 Possibile Nodo Albero / Lista Collegata ({len(found_ptrs)} puntatori a {offs_s} — doppio click per navigare!)"
+            elif len(found_ptrs) == 1:
+                o0, _, _, n0 = found_ptrs[0]
+                struct_guess = f"🧱 Struct con Puntatore a +0x{o0:02x} ({n0})"
+            elif is_ascii_str:
+                struct_guess = f'🔤 Buffer Stringa ASCII ("{s_pref.decode("ascii", errors="replace")[:32]}")'
+            else:
+                # Distingue un vero hash/chiave da uno scalare/array di interi
+                uniq = len(set(raw_bytes[:32]))
+                if len(raw_bytes) >= 16 and uniq >= 14:
+                    struct_guess = f"🔐 Possibile Hash / Chiave / Dati Cifrati ({uniq} byte distinti nei primi 32B)"
+                else:
+                    struct_guess = "🔢 Scalare / Contatore / Array Numerico"
+            decoded.insert(0, ("🧩 Struttura Rilevata", struct_guess, "Euristica su 64B + riferimenti"))
 
         nul = raw_bytes.find(b"\x00")
         s_slice = raw_bytes[:nul] if nul != -1 else raw_bytes
@@ -1353,7 +1631,7 @@ def build_data_inspector_report(
         if fn_name not in funcs_touching:
             funcs_touching.append(fn_name)
         ins_obj = prog.insns_by_addr.get(rec.insn_addr) if prog is not None else None
-        insn_txt = ins_obj.text if ins_obj is not None else ""
+        insn_txt = ins_obj.code if ins_obj is not None else ""
         access_rows.append((
             getattr(rec, "badge", k),
             fn_name,
@@ -1427,9 +1705,11 @@ class DataInspectorDialog(tk.Toplevel):
         on_watchpoint,
         on_hex,
         on_refresh,
+        on_follow_ptr=None,
     ):
         super().__init__(parent)
         self.on_jump = on_jump
+        self.on_follow_ptr = on_follow_ptr
         self.title(f"📋 Dettagli Variabile — {report['name']} ({hex(report['static_addr'])})")
         self.geometry("820x660")
         self.transient(parent)
@@ -1488,6 +1768,7 @@ class DataInspectorDialog(tk.Toplevel):
         self.val_tree.column("val", width=260, anchor="w")
         self.val_tree.column("note", width=360, anchor="w")
         self.val_tree.pack(fill=tk.BOTH, expand=True)
+        self.val_tree.bind("<Double-1>", self._on_val_double_click)
 
         # 4. Accessi statici (doppio click = salta al codice)
         acc_frame = tk.Frame(self, bg=p["bg_app"], padx=10)
@@ -1525,6 +1806,21 @@ class DataInspectorDialog(tk.Toplevel):
         ttk.Button(btns, text="Chiudi", command=self.destroy).pack(side=tk.RIGHT)
 
         self.update_report(report)
+
+    def _on_val_double_click(self, _e):
+        if not self.on_follow_ptr:
+            return
+        sel = self.val_tree.selection()
+        if not sel:
+            return
+        vals = self.val_tree.item(sel[0], "values")
+        if vals and len(vals) >= 2 and "Pointer" in str(vals[0]):
+            try:
+                ptr = int(str(vals[1]).strip(), 16)
+                if ptr >= 0x1000:
+                    self.on_follow_ptr(ptr)
+            except ValueError:
+                pass
 
     def _on_acc_double_click(self, _e):
         sel = self.acc_tree.selection()

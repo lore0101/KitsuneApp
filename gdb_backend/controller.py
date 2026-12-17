@@ -32,7 +32,7 @@ class GdbController:
         self.proton_runner: ProtonRunner | None = None
         self.is_remote_proton: bool = False
 
-    def start_session(self, binary_path: str) -> tuple[bool, str]:
+    def start_session(self, binary_path: str, extra_lib_dirs: list[str] | None = None) -> tuple[bool, str]:
         if shutil.which("gdb") is None:
             return False, "GDB non trovato. Installa con: sudo dnf install gdb"
 
@@ -57,17 +57,26 @@ class GdbController:
             self.alive = True
             threading.Thread(target=self._io_loop, daemon=True, name="GDB-PTY-Reader").start()
 
-            for cmd in (
+            init_cmds = [
                 "set pagination off",
                 "set confirm off",
                 "set style enabled off",
                 "set disassembly-flavor intel",
                 "set print pretty on",
                 f"set inferior-tty {self.pty_name}",
-            ):
+            ]
+            clean_dirs = [d for d in (extra_lib_dirs or []) if d and os.path.isdir(d)]
+            if clean_dirs:
+                joined = ":".join(clean_dirs)
+                # Imposta LD_LIBRARY_PATH SOLO sul programma debuggato (non su GDB stesso, evitando crash con libc custom!)
+                init_cmds.append(f"set environment LD_LIBRARY_PATH {joined}")
+                init_cmds.append(f"set solib-search-path {joined}")
+
+            for cmd in init_cmds:
                 self.send_raw(cmd)
 
-            return True, f"GDB avviato su {Path(binary_path).name} (TTY programma: {self.pty_name})"
+            lib_note = f" | LD_LIBRARY_PATH={len(clean_dirs)} dir" if clean_dirs else ""
+            return True, f"GDB avviato su {Path(binary_path).name} (TTY programma: {self.pty_name}{lib_note})"
         except Exception as exc:
             self.stop_session()
             return False, f"Impossibile avviare GDB: {exc}"

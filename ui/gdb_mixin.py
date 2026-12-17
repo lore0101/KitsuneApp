@@ -8,6 +8,12 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 
+from errors import (
+    build_lib_search_dirs,
+    classify_gdb_error_line,
+    detect_missing_libraries,
+    get_error_info,
+)
 from other_tools import ProtonRunner
 from static_engine import AddressMapper, SmartRenameDialog, StaticAnalyzer, XrefEngine
 from ui.panels import format_hexdump_from_gdb
@@ -281,7 +287,34 @@ class GdbMixin:
                 return
             self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  {proton_rt.name}")
         else:
-            ok_g, msg_g = self.gdb.start_session(path)
+            # Controllo proattivo librerie condivise mancanti (evita loop/blocchi su CTF con .so custom!)
+            if getattr(self, "_custom_libs_for_bin", None) != path:
+                self.custom_lib_files = []
+                self.custom_lib_dirs = []
+                self._custom_libs_for_bin = path
+
+            missing_libs = detect_missing_libraries(path, extra_lib_dirs=self.custom_lib_dirs)
+            if missing_libs:
+                einfo = get_error_info("MISSING_SHARED_LIB")
+                libs_txt = ", ".join(missing_libs)
+                self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  Statico (lib mancanti)")
+                self._log_gdb(f"[{einfo.code}] {einfo.title}: {libs_txt}\n", "err")
+                self._log_gdb(f"[SUGGERIMENTO] {einfo.recovery_hint}\n", "sys")
+                self.status_var.set(f"Statico pronto — Librerie mancanti: {libs_txt}")
+                self._refresh_control_states()
+
+                if messagebox.askyesno(
+                    f"⚠ {einfo.title}",
+                    f"Il binario '{self.binary_name}' richiede librerie non trovate sul sistema:\n\n"
+                    f"  • " + "\n  • ".join(missing_libs) + "\n\n"
+                    "Il file è comunque caricato in modalità Statica (Disassembly, CFG, Hex, Ghidra).\n\n"
+                    "Ce l'hai una o più librerie idonee (.so) da importare ora per avviare GDB?",
+                    parent=self.root,
+                ):
+                    self.open_custom_libs_dialog(missing_libs=missing_libs)
+                return
+
+            ok_g, msg_g = self.gdb.start_session(path, extra_lib_dirs=getattr(self, "custom_lib_dirs", None))
             if not ok_g:
                 self.entry_var.set(f"📦 {self.binary_name}  •  {fmt_lbl}  •  Offline")
                 self._log_gdb(f"[STATICO] GDB non disponibile ({msg_g}). Vista statica pronta.\n", "err")
@@ -299,6 +332,108 @@ class GdbMixin:
 
         if not loaded_ghidra_cache and self.config.get("auto_decompile", False) and self.ghidra_headless_path:
             self._start_ghidra_decompile()
+
+    def open_custom_libs_dialog(self, missing_libs: list[str] | None = None):
+        """Finestra per selezionare 1 o più librerie .so custom (CTF) e avviare/ricaricare GDB con LD_LIBRARY_PATH."""
+        if not self.binary_path:
+            messagebox.showinfo("Librerie (.so)", "Carica prima un binario ELF.", parent=self.root)
+            return
+
+        from tkinter import ttk
+        from ui.theme import get_palette
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title(f"📚 Librerie Condivise (.so) — {self.binary_name}")
+        dlg.geometry("620x420")
+        dlg.transient(self.root)
+        dlg.grab_set()
+        p = get_palette(getattr(self, "theme_name", "dark"))
+        dlg.configure(bg=p["bg_app"])
+
+        selected_files: list[str] = list(getattr(self, "custom_lib_files", []))
+
+        if missing_libs:
+            tk.Label(
+                dlg,
+                text="⚠ Librerie mancanti rilevate: " + ", ".join(missing_libs),
+                bg=p["bg_header"],
+                fg=p["orange_fg"],
+                font=("Sans", 9, "bold"),
+                anchor="w",
+                padx=10,
+                pady=6,
+                wraplength=590,
+                justify="left",
+            ).pack(fill="x")
+
+        tk.Label(
+            dlg,
+            text="Seleziona uno o più file libreria (.so / .so.*) anche da cartelle diverse (puoi aggiungerli a gruppi):",
+            bg=p["bg_app"],
+            fg=p["text_muted"],
+            anchor="w",
+            padx=10,
+            pady=6,
+        ).pack(fill="x")
+
+        lb_frame = tk.Frame(dlg, bg=p["bg_app"], padx=10)
+        lb_frame.pack(fill="both", expand=True)
+        lb = tk.Listbox(
+            lb_frame,
+            bg=p["bg_surface"],
+            fg=p["text_main"],
+            selectbackground=p["tree_sel_bg"],
+            selectforeground=p["tree_sel_fg"],
+            relief="flat",
+            font=("Monospace", 9),
+        )
+        lb.pack(fill="both", expand=True)
+
+        def _refresh_lb():
+            lb.delete(0, "end")
+            for f in selected_files:
+                lb.insert("end", f)
+
+        _refresh_lb()
+
+        def _add_files():
+            init_d = str(Path(self.binary_path).parent)
+            files = filedialog.askopenfilenames(
+                title="Seleziona una o più librerie (.so)",
+                initialdir=init_d,
+                filetypes=[("Librerie condivise Linux (*.so*)", "*.so*"), ("Tutti i file", "*")],
+                parent=dlg,
+            )
+            for f in files or ():
+                if f not in selected_files:
+                    selected_files.append(f)
+            _refresh_lb()
+
+        def _remove_sel():
+            sel = lb.curselection()
+            for idx in reversed(sel):
+                if 0 <= idx < len(selected_files):
+                    selected_files.pop(idx)
+            _refresh_lb()
+
+        def _apply_and_start():
+            self.custom_lib_files = list(selected_files)
+            self.custom_lib_dirs = build_lib_search_dirs(self.custom_lib_files)
+            self._custom_libs_for_bin = self.binary_path
+            dlg.destroy()
+            ok_g, msg_g = self.gdb.start_session(self.binary_path, extra_lib_dirs=self.custom_lib_dirs)
+            if not ok_g:
+                messagebox.showerror("Errore GDB", msg_g, parent=self.root)
+                return
+            self._log_gdb(f"[LIBRERIE] {msg_g}\n", "sys")
+            self._init_to_entry_point()
+
+        bar = tk.Frame(dlg, bg=p["bg_header"], padx=10, pady=8)
+        bar.pack(fill="x")
+        ttk.Button(bar, text="+ Aggiungi File (.so)…", command=_add_files).pack(side="left", padx=2)
+        ttk.Button(bar, text="✕ Rimuovi", command=_remove_sel).pack(side="left", padx=2)
+        ttk.Button(bar, text="Annulla", command=dlg.destroy).pack(side="right", padx=(6, 0))
+        ttk.Button(bar, text="▶ Applica & Avvia GDB", style="Accent.TButton", command=_apply_and_start).pack(side="right")
 
     def _init_to_entry_point(self, already_started: bool = False):
         if self.inferior_busy and self.gdb.alive:
@@ -360,7 +495,7 @@ class GdbMixin:
         if not self.gdb.alive:
             if not self.binary_path:
                 return
-            ok_g, msg_g = self.gdb.start_session(self.binary_path)
+            ok_g, msg_g = self.gdb.start_session(self.binary_path, extra_lib_dirs=getattr(self, "custom_lib_dirs", None))
             if not ok_g:
                 messagebox.showerror("Errore GDB", msg_g)
                 return
@@ -477,13 +612,20 @@ class GdbMixin:
                 cur_rip = int(m.group(1), 16)
                 break
 
-        if rt_entry is not None and cur_rip is not None and cur_rip != rt_entry:
+        # Su ELF Linux preferisci fermarti direttamente su `main` (se presente) anziché su `_start` (0x555555555140)
+        stop_target = rt_entry
+        if self.addr_mapper.binary_format != "pe" and self.static_prog:
+            st_main = self.static_prog.func_addr_by_orig_name.get("main")
+            if st_main is not None:
+                stop_target = self.addr_mapper.static_to_runtime(st_main)
+
+        if stop_target is not None and cur_rip is not None and cur_rip != stop_target:
             # Su Windows PE/Proton usa thbreak (hardware breakpoint temporaneo): funziona anche prima
             # che il loader di Wine/Proton completi la protezione delle pagine del .exe!
             if self.addr_mapper.binary_format == "pe":
-                self.gdb.send_raw(f"thbreak *{hex(rt_entry)}")
+                self.gdb.send_raw(f"thbreak *{hex(stop_target)}")
             else:
-                self.gdb.send_raw(f"tbreak *{hex(rt_entry)}")
+                self.gdb.send_raw(f"tbreak *{hex(stop_target)}")
             self.gdb.send_raw("continue")
 
         # Applica tutti i breakpoint e watchpoint statici/pendenti tradotti con pie_base corrente
@@ -1233,6 +1375,10 @@ class GdbMixin:
         else:
             self.branch_info_var.set(self.tr.t("msg_row_seq", addr=item["addr"], code=item["code"], nxt=nxt))
 
+        # Sync live della vista Codice C di Ghidra con la riga selezionata nel Disassembly
+        if getattr(self, "c_functions", None) and row.static_addr is not None:
+            self._sync_c_view_with_addr(row.static_addr)
+
     def _on_disasm_row_double_click(self, row: DisasmRow) -> bool:
         if row.kind == "instruction" and row.item_dict and row.item_dict.get("target_addr"):
             self._jump_or_load_map_address(row.item_dict["target_addr"])
@@ -1520,11 +1666,21 @@ class GdbMixin:
     def _apply_pending_watchpoints_to_gdb(self):
         if not self.gdb.alive or not self.project_db.watchpoints:
             return
+        # Elimina eventuali vecchi watchpoint gestiti prima di ri-armarli al riavvio (evita numeri 1..260!)
+        old_wps = getattr(self, "_managed_gdb_wp_nums", set())
+        for old_num in sorted(old_wps, key=lambda x: int(x) if str(x).isdigit() else 0):
+            self.gdb.send_raw(f"delete {old_num}")
+        self._managed_gdb_wp_nums = set()
+
         armed = 0
+        seen_cmds: set[str] = set()
         for wp in self.project_db.watchpoints:
             if not wp.enabled:
                 continue
             cmd = wp.to_gdb_command(self.addr_mapper)
+            if cmd in seen_cmds:
+                continue
+            seen_cmds.add(cmd)
             self.gdb.send_raw(cmd)
             armed += 1
         if armed:
@@ -1553,27 +1709,42 @@ class GdbMixin:
             dlg.size_var.set(suggested_size)
 
     def _create_watchpoint(self, expr: str, mode: str, size: int, note: str):
-        parsed = self.addr_mapper.parse_address(expr)
+        clean_expr = expr.strip().lstrip("*").strip()
+        parsed = self.addr_mapper.parse_address(clean_expr)
         st_addr = None
         if parsed is not None:
-            st_addr, _ = self.addr_mapper.normalize_address(parsed)
+            # Solo se l'indirizzo appartiene davvero all'ELF/PE statico lo normalizziamo a static_addr
+            st_cand, _ = self.addr_mapper.normalize_address(parsed)
+            if st_cand is not None and self.addr_mapper.section_at_vaddr(st_cand) is not None:
+                st_addr = st_cand
+
+        # Evita duplicati dello stesso watchpoint (stesso indirizzo/espressione e modalità)
+        for existing in self.project_db.watchpoints:
+            ex_clean = existing.expr.strip().lstrip("*").strip()
+            if (
+                existing.enabled
+                and existing.mode == mode
+                and ((st_addr is not None and existing.static_addr == st_addr) or ex_clean.lower() == clean_expr.lower())
+            ):
+                self._log_gdb(f"[WATCHPOINT] Watchpoint già attivo su {clean_expr} ({mode}) — nessun duplicato creato.\n", "sys")
+                return
+
         wp = self.project_db.add_watchpoint(
-            expr=expr,
+            expr=clean_expr,
             static_addr=st_addr,
             mode=mode,
             size=size,
             note=note,
             enabled=True,
         )
-        live_ram = bool(self.gdb.alive and self.program_running)
-        if live_ram:
+        if self.gdb.alive:
             cmd = wp.to_gdb_command(self.addr_mapper)
             self.gdb.send_raw(cmd)
             self._log_gdb(f"[WATCHPOINT] Armato live: {cmd}\n", "sys")
             self.refresh_all()
         else:
             self._log_gdb(
-                f"[WATCHPOINT] Salvato offline ({mode}, {size}B) su {expr} — verrà armato all'avvio di GDB.\n",
+                f"[WATCHPOINT] Salvato offline ({mode}, {size}B) su {clean_expr} — verrà armato all'avvio di GDB.\n",
                 "sys",
             )
             self._render_offline_bp_watchpoints()
@@ -2079,12 +2250,33 @@ class GdbMixin:
         self.gdb.send_raw("stepi")
         self.refresh_all()
 
+    def _clear_all_watchpoints(self):
+        """Rimuove e ferma immediatamente TUTTI i watchpoint attivi sia in GDB sia in ProjectDB."""
+        if self.gdb.alive and hasattr(self, "bp_tree"):
+            for iid in self.bp_tree.get_children():
+                vals = self.bp_tree.item(iid, "values")
+                if len(vals) >= 2 and "👁" in str(vals[1]) and str(vals[0]).isdigit():
+                    self.gdb.send_raw(f"delete {vals[0]}")
+        for num in list(getattr(self, "_managed_gdb_wp_nums", set())):
+            if self.gdb.alive and str(num).isdigit():
+                self.gdb.send_raw(f"delete {num}")
+        self._managed_gdb_wp_nums = set()
+        self.project_db.watchpoints.clear()
+        self.project_db.save()
+        self._log_gdb("[WATCHPOINT] Tutti i watchpoint sono stati rimossi e fermati.\n", "sys")
+        if self.gdb.alive:
+            self.refresh_all()
+        else:
+            self._render_offline_bp_watchpoints()
+            if hasattr(self, "_update_dock_badges"):
+                self._update_dock_badges()
+
     def _manage_bp(self, action: str):
         sel_ids = list(self.bp_tree.selection())
         if not sel_ids:
             return
 
-        live_gdb = bool(self.gdb.alive and self.program_running)
+        live_gdb = bool(self.gdb.alive)
         need_gdb_refresh = False
         wp_del_indices: list[int] = []
 
@@ -2111,22 +2303,36 @@ class GdbMixin:
             if len(vals) < 4:
                 continue
             bp_num, kind_lbl, _, addr_col = vals[0], str(vals[1]), vals[2], str(vals[3])
+            m_addr_col = re.search(r"(0x[0-9a-fA-F]+)", addr_col)
+            col_hex = m_addr_col.group(1).lower() if m_addr_col else ""
             if action == "delete":
                 if "👁" in kind_lbl:
-                    st_hex = self.addr_mapper.runtime_hex_to_static_hex(addr_col) if addr_col.startswith("0x") else None
+                    st_hex = self.addr_mapper.runtime_hex_to_static_hex(col_hex) if col_hex else None
                     st_v = int(st_hex, 16) if st_hex else None
                     for idx, wp in enumerate(self.project_db.watchpoints):
-                        if (st_v is not None and wp.static_addr == st_v) or wp.expr == addr_col:
+                        wp_clean = wp.expr.strip().lstrip("*").strip().lower()
+                        if (
+                            (st_v is not None and wp.static_addr == st_v)
+                            or (col_hex and col_hex in wp_clean)
+                            or wp_clean == addr_col.strip().lower()
+                        ):
                             wp_del_indices.append(idx)
-                            break
-                elif addr_col.startswith("0x"):
-                    st_int = self.addr_mapper.runtime_hex_to_static_hex(addr_col)
+                    if hasattr(self, "_managed_gdb_wp_nums"):
+                        self._managed_gdb_wp_nums.discard(str(bp_num))
+                elif col_hex:
+                    st_int = self.addr_mapper.runtime_hex_to_static_hex(col_hex)
                     if st_int is not None:
                         st_val = int(st_int, 16)
                         self.pending_bp_static.discard(st_val)
                         self.active_bp_static.discard(st_val)
                         self.project_db.breakpoints_static.discard(st_val)
                         self.project_db.save()
+            elif action in ("enable", "disable") and "👁" in kind_lbl:
+                for idx, wp in enumerate(self.project_db.watchpoints):
+                    wp_clean = wp.expr.strip().lstrip("*").strip().lower()
+                    if (col_hex and col_hex in wp_clean) or wp_clean == addr_col.strip().lower():
+                        self.project_db.set_watchpoint_enabled(idx, action == "enable")
+
             if live_gdb and str(bp_num).isdigit():
                 self.gdb.send_raw(f"{action} {bp_num}")
                 need_gdb_refresh = True
@@ -2230,6 +2436,8 @@ class GdbMixin:
             self.program_running = False
             self.inferior_busy = False
             self.current_runtime_rip = None
+            if hasattr(self, "_scan_set_busy"):
+                self._scan_set_busy(False)
             self._log_gdb("[SISTEMA] Sessione GDB chiusa.\n", "err")
             self._sync_rip_arrow()
             return
@@ -2262,10 +2470,25 @@ class GdbMixin:
                 self.program_running = False
                 self.current_runtime_rip = None
         elif "Program received signal" in clean:
+            self.inferior_busy = False
             m_psig = re.search(r"Program received signal\s+([A-Z0-9_+-]+)", clean)
             if m_psig:
                 self._last_paused_signal = m_psig.group(1)
             self._log_gdb(f"[SEGNALE] {clean.strip()}\n", "err")
+        elif re.match(r"^(?:Temporary\s+)?Breakpoint\s+\d+,", clean.strip()):
+            self.inferior_busy = False
+
+        # Classificazione errori runtime SOLO fuori dai blocchi di cattura stato (dove `x/s $rdi` su argc=1 è normale!)
+        if self.capture_mode is None:
+            err_hit = classify_gdb_error_line(clean)
+            if err_hit is not None:
+                ecode, edetail = err_hit
+                einfo = get_error_info(ecode)
+                if ecode in ("MISSING_SHARED_LIB", "GLIBC_VERSION_MISMATCH", "PERMISSION_DENIED", "ARCH_MISMATCH"):
+                    self.inferior_busy = False
+                    self.program_running = False
+                if ecode != "MEM_ACCESS_DENIED":
+                    self._log_gdb(f"[{einfo.code}] {einfo.title}: {edetail}\n[HINT] {einfo.recovery_hint}\n", "err")
 
         # Cattura live degli hit Hardware/Software Watchpoint (Old value -> New value)
         s_clean = clean.strip()
@@ -2375,6 +2598,21 @@ class GdbMixin:
             if payload is not None:
                 self._on_unpack_rebuild_json_received(payload)
             return
+        from other_tools.gef_engine import GefEngine
+
+        if GefEngine.MARKER_START in clean:
+            self.capture_mode = "gef_json"
+            self._json_frame_buf = []
+            return
+        if GefEngine.MARKER_END in clean:
+            self.capture_mode = None
+            from gdb_backend.mi_parser import GdbMIParser
+
+            payload = GdbMIParser.parse_json_payload("\n".join(self._json_frame_buf))
+            self._json_frame_buf = []
+            if payload is not None:
+                self._on_gef_json_received(payload)
+            return
 
         m_init = {self.M_INIT_FILES: "files", self.M_INIT_MAP: "map", self.M_INIT_RIP: "rip"}
         for mk, sec in m_init.items():
@@ -2409,7 +2647,7 @@ class GdbMixin:
             self._log_gdb(clean, "err" if "signal" in clean or "warning:" in clean else "sys")
             return
 
-        if self.capture_mode in ("scan_json", "struct_json", "data_inspect_json", "unpack_dump_json", "unpack_rebuild_json"):
+        if self.capture_mode in ("scan_json", "struct_json", "data_inspect_json", "unpack_dump_json", "unpack_rebuild_json", "gef_json"):
             self._json_frame_buf.append(clean)
         elif self.capture_mode == "init" and self.current_section:
             self.init_buf[self.current_section].append(clean)
@@ -2500,6 +2738,7 @@ class GdbMixin:
         self.active_bp_static.clear()
         self.bp_num_by_static.clear()
         self.bp_num_by_runtime.clear()
+        self._managed_gdb_wp_nums = set()
         kind_badges = {
             "bp": "● BP",
             "wp_write": "👁 WRITE",
@@ -2512,6 +2751,8 @@ class GdbMixin:
             enb = entry["enabled"]
             addr = entry["addr"]
             what = entry["what"]
+            if kind.startswith("wp_"):
+                self._managed_gdb_wp_nums.add(str(num))
             if kind == "bp" and addr.startswith("0x"):
                 rt_int = int(addr, 16)
                 rt_hex = hex(rt_int)

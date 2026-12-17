@@ -1,4 +1,5 @@
 from .config_manager import ConfigManager, DEFAULT_CONFIG, SettingsDialog
+from .gef_engine import GefEngine, LINUX_X64_SYSCALLS
 from .i18n import LANGUAGES, TRANSLATIONS, Translator
 from .mem_scanner import MemScanEngine, MemScanHit, NEXT_SCAN_MODES, SCAN_TYPES
 from .proton_engine import ProtonRunner, ProtonRuntime
@@ -9,6 +10,8 @@ __all__ = [
     "ConfigManager",
     "DEFAULT_CONFIG",
     "SettingsDialog",
+    "GefEngine",
+    "LINUX_X64_SYSCALLS",
     "LANGUAGES",
     "TRANSLATIONS",
     "Translator",

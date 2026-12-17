@@ -4,7 +4,7 @@ import sys
 import tkinter as tk
 from pathlib import Path
 from gdb_backend import GdbController
-from ghidra_backend import GhidraDecompiler
+from ghidra_backend import GhidraDecompiler, GhidraProfileManager
 from other_tools import ConfigManager, MemScanEngine, SnapshotManager, Translator
 from static_engine import AddressMapper, ProjectDB, StructManager, XrefEngine
 from ui import GdbMixin, GhidraMixin, KitsuneSplash, LayoutMixin, PatchMixin, ToolsMixin, XrefsMixin
@@ -98,8 +98,12 @@ class KitsuneApp(LayoutMixin, GdbMixin, PatchMixin, GhidraMixin, XrefsMixin, Too
         self.last_search_pos = "1.0"
         self._pending_dump_patch = ("$rsp", [])
 
-        # Cache Ghidra C
+        # Cache Ghidra C + Profili di configurazione decompilatore
         self.ghidra_headless_path = self.config.get("ghidra_path") or GhidraDecompiler.find_analyze_headless()
+        self.ghidra_profiles = GhidraProfileManager(self.config.conf_dir)
+        self.ghidra_profiles.load()
+        saved_gprof = self.config.get("ghidra_profile", "clean_ctf")
+        self.ghidra_profile_var = tk.StringVar(value=self.ghidra_profiles.get(saved_gprof).name)
         self.c_functions = []
         self.active_c_func = None
 

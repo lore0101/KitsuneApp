@@ -285,7 +285,6 @@ class UnpackerEngine:
             "catch syscall mmap",
             "catch syscall memfd_create",
             "break mprotect",
-            "break mmap",
         ]
 
     @classmethod

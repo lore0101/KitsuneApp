@@ -627,7 +627,7 @@ class PatchMixin:
         if expr is not None:
             self.dump_addr_var.set(expr)
         cur = self.dump_addr_var.get().strip()
-        live_ram = bool(self.gdb.alive and self.program_running)
+        live_ram = bool(self.gdb.alive)
 
         if cur.startswith("$"):
             if live_ram:
@@ -637,13 +637,21 @@ class PatchMixin:
                 self.status_var.set("GDB inattivo: i registri ($rsp/$rip) richiedono il processo avviato; mostrato ELF offline.")
             return
 
-        resolved_st = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, cur)
         if live_ram:
+            # Se l'indirizzo è già un indirizzo runtime valido (es. stack/heap/ld.so 0x7ffff7ffe3c8),
+            # leggilo direttamente dalla RAM live di GDB senza passare dal file ELF su disco!
+            parsed_raw = self.addr_mapper.parse_address(cur)
+            if parsed_raw is not None and self.addr_mapper.section_at_vaddr(parsed_raw) is None:
+                self.dump_addr_var.set(hex(parsed_raw))
+                self.refresh_all()
+                return
+            resolved_st = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, cur)
             if resolved_st is not None:
                 rt_hex = hex(self.addr_mapper.static_to_runtime(resolved_st))
                 self.dump_addr_var.set(rt_hex)
             self.refresh_all()
         else:
+            resolved_st = HexInspector.resolve_address_expr(self.addr_mapper, self.project_db, cur)
             if resolved_st is not None:
                 self.dump_addr_var.set(hex(resolved_st))
                 self._render_offline_hex_dump(resolved_st)

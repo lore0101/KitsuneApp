@@ -238,7 +238,7 @@ class WatchpointDialog(tk.Toplevel):
         self.on_create = on_create
 
         self.expr_var = tk.StringVar(value=initial_expr)
-        self.mode_var = tk.StringVar(value="write")
+        self.mode_var = tk.StringVar(value="access")
         self.size_var = tk.IntVar(value=4)
         self.note_var = tk.StringVar(value="")
 

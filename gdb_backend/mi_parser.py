@@ -193,17 +193,17 @@ class GdbMIParser:
 
     @staticmethod
     def extract_json_frame(lines: List[str], marker_start: str, marker_end: str) -> Optional[Dict[str, Any]]:
-        """Estrae e decodifica il primo frame JSON tra marker_start e marker_end."""
+        """Estrae e decodifica il primo frame JSON tra marker_start e marker_end (tollerante a prompt '(gdb) >>>')."""
         collecting = False
         buf: List[str] = []
         for raw in lines:
             s = raw.strip()
-            if s == marker_start:
+            if marker_start in s:
                 collecting = True
                 buf = []
                 continue
             if collecting:
-                if s == marker_end:
+                if marker_end in s:
                     return GdbMIParser.parse_json_payload("\n".join(buf))
                 buf.append(raw)
         return None

@@ -1,3 +1,4 @@
+import os
 import re
 import threading
 import tkinter as tk
@@ -81,6 +82,194 @@ class GhidraMixin:
         else:
             messagebox.showerror("Ghidra non trovato", "In questa cartella non esiste 'support/analyzeHeadless'.")
 
+    def _get_active_ghidra_profile(self):
+        if hasattr(self, "ghidra_profiles") and hasattr(self, "ghidra_profile_var"):
+            return self.ghidra_profiles.get_by_name(self.ghidra_profile_var.get())
+        return None
+
+    def _on_ghidra_profile_changed(self, _e=None):
+        prof = self._get_active_ghidra_profile()
+        if prof is not None:
+            self.config.set("ghidra_profile", prof.profile_id)
+            self.status_var.set(f"Profilo Ghidra selezionato: {prof.name} — {prof.description}")
+            if self.binary_path:
+                cached = GhidraDecompiler.load_cached(self.binary_path, self.config.conf_dir, profile_id=prof.profile_id)
+                if cached is not None:
+                    self._on_ghidra_done(True, cached, from_cache=True)
+
+    def _open_ghidra_profiles_dialog(self):
+        """Finestra di gestione e creazione dei profili di configurazione Ghidra."""
+        from ghidra_backend.decompiler import GhidraProfile
+        from ui.theme import get_palette
+        import tkinter as tk
+        from tkinter import ttk
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title("⚙ Profili Configurazione Ghidra")
+        dlg.geometry("600x560")
+        dlg.transient(self.root)
+        dlg.grab_set()
+        p = get_palette(getattr(self, "theme_name", "dark"))
+        dlg.configure(bg=p["bg_app"])
+
+        cur = self._get_active_ghidra_profile() or self.ghidra_profiles.get("clean_ctf")
+
+        top = tk.Frame(dlg, bg=p["bg_app"], padx=12, pady=8)
+        top.pack(fill=tk.X)
+        tk.Label(top, text="Profilo:", bg=p["bg_app"], fg=p["text_main"], font=("Sans", 9, "bold")).pack(side=tk.LEFT)
+        sel_var = tk.StringVar(value=cur.name)
+        combo = ttk.Combobox(
+            top,
+            textvariable=sel_var,
+            values=[pr.name for pr in self.ghidra_profiles.list_profiles()],
+            state="readonly",
+            width=30,
+        )
+        combo.pack(side=tk.LEFT, padx=(6, 6))
+
+        name_var = tk.StringVar(value=cur.name)
+        desc_var = tk.StringVar(value=cur.description)
+        v_nocast = tk.BooleanVar(value=cur.no_cast_printing)
+        v_elim = tk.BooleanVar(value=cur.eliminate_unreachable)
+        v_pred = tk.BooleanVar(value=cur.simplify_predication)
+        v_ro = tk.BooleanVar(value=cur.respect_readonly)
+        v_warn = tk.BooleanVar(value=cur.warn_unreachable)
+        v_inplace = tk.BooleanVar(value=cur.in_place_ops)
+        v_nullp = tk.BooleanVar(value=cur.null_printing)
+        v_conv = tk.BooleanVar(value=cur.convention_print)
+        v_intfmt = tk.StringVar(value=cur.integer_format)
+        v_style = tk.StringVar(value=cur.simplification_style)
+        v_maxw = tk.IntVar(value=cur.max_width)
+        v_to = tk.IntVar(value=cur.func_timeout_sec)
+
+        def _load_prof(_e=None):
+            pr = self.ghidra_profiles.get_by_name(sel_var.get())
+            name_var.set(pr.name)
+            desc_var.set(pr.description)
+            v_nocast.set(pr.no_cast_printing)
+            v_elim.set(pr.eliminate_unreachable)
+            v_pred.set(pr.simplify_predication)
+            v_ro.set(pr.respect_readonly)
+            v_warn.set(pr.warn_unreachable)
+            v_inplace.set(pr.in_place_ops)
+            v_nullp.set(pr.null_printing)
+            v_conv.set(pr.convention_print)
+            v_intfmt.set(pr.integer_format)
+            v_style.set(pr.simplification_style)
+            v_maxw.set(pr.max_width)
+            v_to.set(pr.func_timeout_sec)
+
+        combo.bind("<<ComboboxSelected>>", _load_prof)
+
+        def _new_custom():
+            name_var.set("Profilo Custom")
+            desc_var.set("Configurazione personalizzata utente")
+            v_nocast.set(True)
+            v_elim.set(True)
+            v_pred.set(True)
+            v_ro.set(True)
+            v_warn.set(False)
+            v_inplace.set(True)
+            v_nullp.set(True)
+            v_conv.set(False)
+            v_intfmt.set("best")
+            v_style.set("decompile")
+            v_maxw.set(130)
+            v_to.set(25)
+
+        ttk.Button(top, text="+ Nuovo", command=_new_custom).pack(side=tk.LEFT, padx=2)
+
+        def _del_prof():
+            pr = self.ghidra_profiles.get_by_name(sel_var.get())
+            if pr.builtin:
+                messagebox.showinfo("Profilo integrato", "I profili integrati non possono essere eliminati.", parent=dlg)
+                return
+            self.ghidra_profiles.delete(pr.profile_id)
+            names = [x.name for x in self.ghidra_profiles.list_profiles()]
+            combo["values"] = names
+            self.ghidra_profile_combo["values"] = names
+            sel_var.set(names[0])
+            _load_prof()
+
+        ttk.Button(top, text="✕ Elimina", command=_del_prof).pack(side=tk.LEFT, padx=2)
+
+        body = tk.Frame(dlg, bg=p["bg_surface"], padx=12, pady=10)
+        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 8))
+
+        r1 = tk.Frame(body, bg=p["bg_surface"])
+        r1.pack(fill=tk.X, pady=(0, 6))
+        tk.Label(r1, text="Nome profilo:", bg=p["bg_surface"], fg=p["text_muted"], width=14, anchor="w").pack(side=tk.LEFT)
+        tk.Entry(r1, textvariable=name_var, bg=p["bg_elevated"], fg=p["text_main"], insertbackground=p["text_main"], relief=tk.FLAT).pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        r2 = tk.Frame(body, bg=p["bg_surface"])
+        r2.pack(fill=tk.X, pady=(0, 8))
+        tk.Label(r2, text="Descrizione:", bg=p["bg_surface"], fg=p["text_muted"], width=14, anchor="w").pack(side=tk.LEFT)
+        tk.Entry(r2, textvariable=desc_var, bg=p["bg_elevated"], fg=p["text_main"], insertbackground=p["text_main"], relief=tk.FLAT).pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        for lbl, var in (
+            ("✨ Nascondi cast superflui (NoCastPrinting — codice molto più pulito)", v_nocast),
+            ("⚡ Operatori compatti +=, ^=, *= (InPlaceOps)", v_inplace),
+            ("🎯 Stampa NULL al posto di (void *)0x0 (NullPrinting)", v_nullp),
+            ("🏷 Mostra convenzioni di chiamata __cdecl/__fastcall (ConventionPrint)", v_conv),
+            ("🧹 Elimina codice non raggiungibile (EliminateUnreachable)", v_elim),
+            ("🔀 Semplifica predicati / if-else (SimplifyPredication)", v_pred),
+            ("📘 Risolvi costanti e stringhe read-only (RespectReadOnly)", v_ro),
+            ("⚠ Mostra commenti di warning su codice morto (WarnUnreachable)", v_warn),
+        ):
+            ttk.Checkbutton(body, text=lbl, variable=var).pack(anchor="w", pady=2)
+
+        r3 = tk.Frame(body, bg=p["bg_surface"])
+        r3.pack(fill=tk.X, pady=(8, 4))
+        tk.Label(r3, text="Formato Numeri:", bg=p["bg_surface"], fg=p["text_muted"]).pack(side=tk.LEFT)
+        ttk.Combobox(r3, textvariable=v_intfmt, values=("best", "hex", "dec"), state="readonly", width=8).pack(side=tk.LEFT, padx=(6, 14))
+        tk.Label(r3, text="Stile:", bg=p["bg_surface"], fg=p["text_muted"]).pack(side=tk.LEFT)
+        ttk.Combobox(r3, textvariable=v_style, values=("decompile", "normalize", "register", "firstpass"), state="readonly", width=11).pack(side=tk.LEFT, padx=(6, 0))
+
+        r4 = tk.Frame(body, bg=p["bg_surface"])
+        r4.pack(fill=tk.X, pady=(4, 0))
+        tk.Label(r4, text="Larghezza riga (col):", bg=p["bg_surface"], fg=p["text_muted"]).pack(side=tk.LEFT)
+        ttk.Spinbox(r4, from_=80, to=220, increment=10, textvariable=v_maxw, width=6).pack(side=tk.LEFT, padx=(6, 14))
+        tk.Label(r4, text="Timeout/funz (sec):", bg=p["bg_surface"], fg=p["text_muted"]).pack(side=tk.LEFT)
+        ttk.Spinbox(r4, from_=5, to=120, increment=5, textvariable=v_to, width=6).pack(side=tk.LEFT, padx=(6, 0))
+
+        btns = tk.Frame(dlg, bg=p["bg_app"], padx=12, pady=8)
+        btns.pack(fill=tk.X)
+
+        def _save_and_use(decompile_now: bool = False):
+            nm = name_var.get().strip() or "Custom"
+            existing = self.ghidra_profiles.get_by_name(nm)
+            pid = existing.profile_id if existing.name == nm else re.sub(r"[^a-z0-9_]+", "_", nm.lower()).strip("_") or "custom"
+            prof = GhidraProfile(
+                profile_id=pid,
+                name=nm,
+                description=desc_var.get().strip(),
+                no_cast_printing=v_nocast.get(),
+                eliminate_unreachable=v_elim.get(),
+                simplify_predication=v_pred.get(),
+                respect_readonly=v_ro.get(),
+                warn_unreachable=v_warn.get(),
+                in_place_ops=v_inplace.get(),
+                null_printing=v_nullp.get(),
+                convention_print=v_conv.get(),
+                integer_format=v_intfmt.get() or "best",
+                max_width=int(v_maxw.get()),
+                func_timeout_sec=int(v_to.get()),
+                simplification_style=v_style.get() or "decompile",
+                builtin=existing.builtin if existing.name == nm else False,
+            )
+            self.ghidra_profiles.upsert(prof)
+            names = [x.name for x in self.ghidra_profiles.list_profiles()]
+            self.ghidra_profile_combo["values"] = names
+            self.ghidra_profile_var.set(prof.name)
+            self.config.set("ghidra_profile", prof.profile_id)
+            dlg.destroy()
+            if decompile_now and self.binary_path:
+                self._start_ghidra_decompile(force_refresh=True)
+
+        ttk.Button(btns, text="Chiudi", command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text="💾 Salva e Usa", command=lambda: _save_and_use(False)).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text="⚙ Salva & Decompila Ora", style="Accent.TButton", command=lambda: _save_and_use(True)).pack(side=tk.RIGHT)
+
     def _start_ghidra_decompile(self, force_refresh: bool = False):
         if not self.binary_path:
             messagebox.showwarning("Nessun binario", "Carica prima un file binario.")
@@ -88,28 +277,36 @@ class GhidraMixin:
         if self.decompiling:
             return
 
+        prof = self._get_active_ghidra_profile()
+        pid = prof.profile_id if prof else "standard"
         if not force_refresh:
-            cached = GhidraDecompiler.load_cached(self.binary_path, self.config.conf_dir)
+            cached = GhidraDecompiler.load_cached(self.binary_path, self.config.conf_dir, profile_id=pid)
             if cached is not None:
                 self._on_ghidra_done(True, cached, from_cache=True)
                 return
 
-        if not self.ghidra_headless_path:
-            self._pick_ghidra_dir()
-            if not self.ghidra_headless_path:
-                return
+        if not self.ghidra_headless_path or not os.path.isfile(self.ghidra_headless_path):
+            auto_found = GhidraDecompiler.find_analyze_headless()
+            if auto_found:
+                self.ghidra_headless_path = auto_found
+                self.config.set("ghidra_path", auto_found)
+            else:
+                self._pick_ghidra_dir()
+                if not self.ghidra_headless_path or not os.path.isfile(self.ghidra_headless_path):
+                    return
 
         self.decompiling = True
         self.btn_decompile.config(state="disabled")
         if hasattr(self, "cfg_view") and self.cfg_view is not None:
             self.cfg_view.set_ghidra_busy(True)
-        self.status_var.set("Analisi CFG + Decompilazione C con Ghidra in corso in background...")
-        self._render_c_raw("// Analisi CFG + Decompilazione Ghidra in corso...\n// Puoi continuare a usare GDB e il Grafo CFG statico nel frattempo.\n")
+        pname = prof.name if prof else "Standard"
+        self.status_var.set(f"Analisi CFG + Decompilazione C con Ghidra ({pname}) in corso...")
+        self._render_c_raw(f"// Analisi CFG + Decompilazione Ghidra [{pname}] in corso...\n// Puoi continuare a usare GDB e il Grafo CFG statico nel frattempo.\n")
 
         timeout_sec = int(self.config.get("ghidra_timeout", 120))
         threading.Thread(
             target=self._ghidra_worker,
-            args=(self.binary_path, self.ghidra_headless_path, self.is_pie, timeout_sec, force_refresh),
+            args=(self.binary_path, self.ghidra_headless_path, self.is_pie, timeout_sec, force_refresh, prof),
             daemon=True,
             name="Ghidra-Worker",
         ).start()
@@ -121,6 +318,7 @@ class GhidraMixin:
         is_pie: bool,
         timeout_sec: int,
         force_refresh: bool = False,
+        profile=None,
     ):
         ok, payload = GhidraDecompiler.decompile_binary(
             bin_path,
@@ -129,6 +327,7 @@ class GhidraMixin:
             timeout=timeout_sec,
             cache_dir=self.config.conf_dir,
             force_refresh=force_refresh,
+            profile=profile,
         )
         self.root.after(0, self._on_ghidra_done, ok, payload, False)
 
@@ -182,7 +381,11 @@ class GhidraMixin:
         return normalized
 
     def _try_autoload_ghidra_cache(self, binary_path: str) -> bool:
-        cached = GhidraDecompiler.load_cached(binary_path, self.config.conf_dir)
+        prof = self._get_active_ghidra_profile()
+        pid = prof.profile_id if prof else "standard"
+        cached = GhidraDecompiler.load_cached(binary_path, self.config.conf_dir, profile_id=pid)
+        if cached is None and pid != "standard":
+            cached = GhidraDecompiler.load_cached(binary_path, self.config.conf_dir, profile_id="standard")
         if cached is None:
             return False
         self._on_ghidra_done(True, cached, from_cache=True)
@@ -224,6 +427,8 @@ class GhidraMixin:
             self._refresh_cfg_view(preserve_camera=True)
 
     def _on_c_func_tree_select(self, _e):
+        if getattr(self, "_syncing_c_tree", False):
+            return
         sel = self.c_func_tree.selection()
         if not sel:
             return
@@ -232,6 +437,54 @@ class GhidraMixin:
             fn = self.c_functions[idx]
             self._render_c_function(fn)
             self._jump_or_load_map_address(self._to_runtime_hex(fn["rel_start"]))
+
+    def _sync_c_view_with_addr(self, static_addr: int | None) -> bool:
+        """Sincronizza in tempo reale la vista Codice C di Ghidra con l'istruzione/funzione selezionata nel Disassembly."""
+        if static_addr is None or not self.c_functions:
+            return False
+        target_fn = None
+        target_idx = None
+        for idx, fn in enumerate(self.c_functions):
+            if fn["rel_start_int"] <= static_addr <= fn["rel_end_int"]:
+                target_fn = fn
+                target_idx = idx
+                break
+        if target_fn is None:
+            return False
+
+        if self.active_c_func is not target_fn:
+            self._syncing_c_tree = True
+            try:
+                self.c_func_tree.selection_set(str(target_idx))
+                self.c_func_tree.see(str(target_idx))
+                self._render_c_function(target_fn)
+            finally:
+                self._syncing_c_tree = False
+
+        # Evidenzia e centra la riga C esatta corrispondente a static_addr
+        self.c_text.tag_remove("selected_inspect", "1.0", "end")
+        best_line = None
+        best_dist = None
+        for l_idx, l_obj in enumerate(target_fn.get("lines", []), start=1):
+            for a_hex in l_obj.get("a", []):
+                try:
+                    a_int = int(a_hex, 16)
+                except ValueError:
+                    continue
+                if a_int == static_addr:
+                    best_line = l_idx
+                    best_dist = 0
+                    break
+                d = abs(a_int - static_addr)
+                if d <= 16 and (best_dist is None or d < best_dist):
+                    best_dist = d
+                    best_line = l_idx
+            if best_dist == 0:
+                break
+        if best_line is not None:
+            self.c_text.tag_add("selected_inspect", f"{best_line}.0", f"{best_line}.end")
+            self.c_text.see(f"{best_line}.0")
+        return True
 
     def _sync_c_view_with_rip(self) -> bool:
         if not self.current_runtime_rip or not self.c_functions:
