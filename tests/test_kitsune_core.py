@@ -1432,9 +1432,9 @@ class KitsuneCoreTests(unittest.TestCase):
     def test_deep_security_and_pie_sync_regressions(self) -> None:
         from ghidra_backend.decompiler import GhidraDecompiler, GhidraProfile, GhidraProfileManager
         from other_tools.gef_engine import GefEngine
+        from other_tools.tools_core import extract_pie_base_from_vmmap, parse_vmmap_line
         from other_tools.unpacker_engine import UnpackerEngine
         from static_engine.asm_patcher import AsmPatcher
-        from ui_qt.gdb_controller import extract_pie_base_from_vmmap, parse_vmmap_line
 
         repo_root = Path(__file__).resolve().parent.parent
 

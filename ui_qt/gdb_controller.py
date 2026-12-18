@@ -46,6 +46,8 @@ from other_tools.tools_core import (
     PYTHON_CONSOLE_SNIPPETS,
     build_data_inspector_report,
     execute_kitsune_script,
+    extract_pie_base_from_vmmap,
+    parse_vmmap_line,
 )
 from static_engine import (
     CfgBuilder,
@@ -78,68 +80,6 @@ def _clean_gdb_line(val: str, strip_semicolon: bool = False) -> str:
     """Rimuove caratteri di controllo (CR/LF/NUL e opzionalmente ';') prima dell'invio a GDB."""
     pat = r"[\r\n;\x00]" if strip_semicolon else r"[\r\n\x00]"
     return re.sub(pat, "", val or "").strip()
-
-
-def parse_vmmap_line(ln: str) -> Optional[tuple[str, str, str, str, str, str]]:
-    """Parsa una riga di `info proc mappings` (sia 5 colonne sia 6 colonne GDB >= 11).
-
-    Ritorna `(start, end, size, offset, perms, obj)` oppure `None` se non è una riga valida.
-    """
-    parts = ln.split(None, 5)
-    if len(parts) < 4 or not parts[0].startswith("0x") or not parts[1].startswith("0x"):
-        return None
-    start_s, end_s, size_s, off_s = parts[0], parts[1], parts[2], parts[3]
-    perms = ""
-    obj = ""
-    if len(parts) >= 6:
-        perms, obj = parts[4], parts[5].strip()
-    elif len(parts) == 5:
-        if re.fullmatch(r"[rwxsp-]+", parts[4]):
-            perms = parts[4]
-        else:
-            obj = parts[4].strip()
-    return start_s, end_s, size_s, off_s, perms, obj
-
-
-def extract_pie_base_from_vmmap(lines: List[str], binary_path: str = "", binary_name: str = "") -> Optional[int]:
-    """Estrae l'indirizzo base di caricamento del binario dall'output `info proc mappings` di GDB."""
-    target_real = os.path.realpath(binary_path) if binary_path else ""
-    target_name = binary_name or (Path(binary_path).name if binary_path else "")
-    if not target_real and not target_name:
-        return None
-    best_zero_off: Optional[int] = None
-    best_any: Optional[int] = None
-    for ln in lines:
-        parsed = parse_vmmap_line(ln)
-        if not parsed:
-            continue
-        start_s, _end_s, _size_s, off_s, _perms, obj = parsed
-        if not obj or obj.startswith("["):
-            continue
-        obj_match = False
-        if target_real and obj == target_real:
-            obj_match = True
-        elif target_real:
-            try:
-                if os.path.realpath(obj) == target_real:
-                    obj_match = True
-            except OSError:
-                pass
-        if not obj_match and target_name and Path(obj).name == target_name:
-            obj_match = True
-        if not obj_match:
-            continue
-        try:
-            start_addr = int(start_s, 16)
-            off_val = int(off_s, 16)
-        except ValueError:
-            continue
-        if off_val == 0:
-            if best_zero_off is None or start_addr < best_zero_off:
-                best_zero_off = start_addr
-        if best_any is None or start_addr < best_any:
-            best_any = start_addr
-    return best_zero_off if best_zero_off is not None else best_any
 
 
 class GdbControllerMixin:
