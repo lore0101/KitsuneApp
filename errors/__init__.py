@@ -8,6 +8,7 @@ from .catalog import (
     detect_missing_libraries,
     format_error_report,
     get_error_info,
+    inspect_elf_dependencies_static,
     parse_ldd_missing,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "detect_missing_libraries",
     "format_error_report",
     "get_error_info",
+    "inspect_elf_dependencies_static",
     "parse_ldd_missing",
 ]

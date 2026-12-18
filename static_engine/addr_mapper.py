@@ -71,6 +71,11 @@ class AddressMapper:
     SHF_WRITE = 0x1
     SHF_ALLOC = 0x2
     SHF_EXECINSTR = 0x4
+    MAX_BINARY_BYTES = 256 * 1024 * 1024  # 256 MB cap anti-OOM
+    MAX_ELF_PHNUM = 4096
+    MAX_ELF_SHNUM = 8192
+    MAX_PE_SECTIONS = 512
+    MAX_PE_IMPORT_DESCS = 512
 
     def __init__(self) -> None:
         self.binary_path: str = ""
@@ -108,7 +113,17 @@ class AddressMapper:
         """Carica e parsa automaticamente un binario ELF (Linux) oppure PE32/PE32+ (Windows .exe/.dll)."""
         self.reset()
         self.binary_path = str(binary_path)
-        data = raw_bytes if raw_bytes is not None else Path(binary_path).read_bytes()
+        if raw_bytes is not None:
+            data = raw_bytes
+        else:
+            p = Path(binary_path)
+            st_size = p.stat().st_size
+            if st_size > self.MAX_BINARY_BYTES:
+                raise ValueError(
+                    f"Il file '{binary_path}' è troppo grande ({st_size // (1024 * 1024)} MB; "
+                    f"massimo supportato {self.MAX_BINARY_BYTES // (1024 * 1024)} MB)."
+                )
+            data = p.read_bytes()
         self.raw_elf = data
 
         if len(data) >= 52 and data[:4] == b"\x7fELF":
@@ -174,8 +189,9 @@ class AddressMapper:
 
         # 1. Parsing Program Headers (PT_LOAD)
         segments: list[ElfSegment] = []
-        if e_phoff and e_phnum and e_phentsize:
-            for idx in range(e_phnum):
+        min_ph = 56 if self.is_64bit else 32
+        if e_phoff and e_phnum and e_phentsize >= min_ph:
+            for idx in range(min(e_phnum, self.MAX_ELF_PHNUM)):
                 off = e_phoff + idx * e_phentsize
                 if self.is_64bit:
                     if off + 56 > len(data):
@@ -212,8 +228,9 @@ class AddressMapper:
 
         # 2. Parsing Section Headers + shstrtab
         raw_sections: list[tuple[int, int, int, int, int, int]] = []
-        if e_shoff and e_shnum and e_shentsize:
-            for idx in range(e_shnum):
+        min_sh = 64 if self.is_64bit else 40
+        if e_shoff and e_shnum and e_shentsize >= min_sh:
+            for idx in range(min(e_shnum, self.MAX_ELF_SHNUM)):
                 off = e_shoff + idx * e_shentsize
                 if self.is_64bit:
                     if off + 64 > len(data):
@@ -274,6 +291,8 @@ class AddressMapper:
 
         magic = struct.unpack_from("<H", data, opt_off)[0]
         if magic == 0x20B:
+            if opt_off + 72 > len(data):
+                raise ValueError("Optional Header PE32+ troncato.")
             self.is_64bit = True
             entry_rva = struct.unpack_from("<I", data, opt_off + 16)[0]
             image_base = struct.unpack_from("<Q", data, opt_off + 24)[0]
@@ -281,6 +300,8 @@ class AddressMapper:
             num_rvas = struct.unpack_from("<I", data, opt_off + 108)[0] if (opt_off + 112 <= len(data)) else 0
             dd_off = opt_off + 112
         elif magic == 0x10B:
+            if opt_off + 72 > len(data):
+                raise ValueError("Optional Header PE32 troncato.")
             self.is_64bit = False
             entry_rva = struct.unpack_from("<I", data, opt_off + 16)[0]
             image_base = struct.unpack_from("<I", data, opt_off + 28)[0]
@@ -308,7 +329,7 @@ class AddressMapper:
         sec_table_off = opt_off + opt_size
         sections: list[ElfSection] = []
         segments: list[ElfSegment] = []
-        for idx in range(num_sections):
+        for idx in range(min(num_sections, self.MAX_PE_SECTIONS)):
             soff = sec_table_off + idx * 40
             if soff + 40 > len(data):
                 break
@@ -365,7 +386,9 @@ class AddressMapper:
                 ptr_fmt = "<Q" if self.is_64bit else "<I"
                 ord_flag = (1 << 63) if self.is_64bit else (1 << 31)
                 desc_pos = imp_off
-                while desc_pos + 20 <= len(data):
+                desc_count = 0
+                while desc_pos + 20 <= len(data) and desc_count < self.MAX_PE_IMPORT_DESCS:
+                    desc_count += 1
                     orig_ft, _ts, _fc, name_rva, first_thunk = struct.unpack_from("<IIIII", data, desc_pos)
                     if orig_ft == 0 and name_rva == 0 and first_thunk == 0:
                         break

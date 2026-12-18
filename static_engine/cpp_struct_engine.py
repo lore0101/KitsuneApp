@@ -30,10 +30,10 @@ class CppDemangler:
 
     @classmethod
     def is_mangled(cls, name: str) -> bool:
-        if not name:
+        if not name or len(name) > 512 or any(ch in name for ch in ("\r", "\n", "\x00")):
             return False
         base = name.split("@", 1)[0]
-        return base.startswith("_Z") and len(base) > 3
+        return base.startswith("_Z") and 3 < len(base) <= 512
 
     @classmethod
     def demangle_batch(cls, names: list[str]) -> dict[str, str]:
@@ -86,7 +86,7 @@ class CppDemangler:
             return name
         try:
             proc = subprocess.run(
-                ["c++filt", base],
+                ["c++filt", "--", base],
                 capture_output=True,
                 text=True,
                 timeout=3,
@@ -113,6 +113,7 @@ STRUCT_TYPES: dict[str, tuple[int, str | None, str]] = {
     "ptr":   (8, "<Q", "void*"),
     "str16": (16, None, "char[16]"),
     "str32": (32, None, "char[32]"),
+    "cstr":  (32, None, "char[32]"),
 }
 
 
@@ -143,6 +144,70 @@ class StructDef:
 
     def to_dict(self) -> dict:
         return {"name": self.name, "fields": [f.to_dict() for f in self.fields]}
+
+    @classmethod
+    def from_dict(cls, data: dict, max_size: int = 65536) -> "StructDef":
+        if not isinstance(data, dict):
+            raise ValueError("Definizione struct JSON non valida.")
+        nm = str(data.get("name", "")).strip()
+        if not nm:
+            raise ValueError("Il nome della struct non può essere vuoto.")
+        fields: list[StructField] = []
+        seen: set[str] = set()
+        for f in data.get("fields", []) or []:
+            if not isinstance(f, dict):
+                continue
+            fname = str(f.get("name", "")).strip()
+            ftype = str(f.get("ftype", "u32")).strip().lower()
+            off = int(f.get("offset", 0))
+            sz = int(f.get("size", STRUCT_TYPES.get(ftype, (4, None, ftype))[0]))
+            if not fname or fname in seen or off < 0 or sz <= 0 or off + sz > max_size:
+                continue
+            seen.add(fname)
+            fields.append(StructField(name=fname, ftype=ftype, offset=off, size=sz))
+        if not fields:
+            raise ValueError("Struct senza campi validi.")
+        return cls(name=nm, fields=fields)
+
+    @classmethod
+    def from_spec_text(cls, name: str, spec_lines: str | list[str], max_size: int = 65536) -> "StructDef":
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise ValueError("Il nome della struct non può essere vuoto.")
+        fields: list[StructField] = []
+        seen_names: set[str] = set()
+        cur_off = 0
+        raw_lines = spec_lines.splitlines() if isinstance(spec_lines, str) else list(spec_lines or [])
+        for raw_ln in raw_lines:
+            ln = raw_ln.split("//", 1)[0].split("#", 1)[0].strip().rstrip(";")
+            if not ln:
+                continue
+            parts = ln.split()
+            if len(parts) == 2:
+                ftype, fname = parts[0].lower(), parts[1]
+                off = cur_off
+            elif len(parts) >= 3:
+                off = int(parts[0], 0)
+                ftype, fname = parts[1].lower(), parts[2]
+            else:
+                raise ValueError(f"Riga non valida: '{raw_ln}' (usa 'tipo nome' es. 'i32 hp')")
+            if off < 0:
+                raise ValueError(f"Offset negativo non consentito per '{fname}': {off}")
+            if ftype not in STRUCT_TYPES:
+                raise ValueError(f"Tipo sconosciuto '{ftype}'. Tipi validi: {', '.join(STRUCT_TYPES.keys())}")
+            if fname in seen_names:
+                raise ValueError(f"Campo duplicato nella struct: '{fname}'")
+            sz = STRUCT_TYPES[ftype][0]
+            if off + sz > max_size:
+                raise ValueError(
+                    f"Dimensione struct eccessiva ({off + sz} byte per '{fname}'; max {max_size} byte)."
+                )
+            seen_names.add(fname)
+            fields.append(StructField(name=fname, ftype=ftype, offset=off, size=sz))
+            cur_off = max(cur_off, off + sz)
+        if not fields:
+            raise ValueError("Inserisci almeno un campo valido.")
+        return cls(name=clean_name, fields=fields)
 
 
 class StructManager:
@@ -221,46 +286,20 @@ class StructManager:
           oppure con offset esplicito:
             0x10 u64 ptr_data
         """
-        clean_name = name.strip()
-        if not clean_name:
-            raise ValueError("Il nome della struct non può essere vuoto.")
-        fields: list[StructField] = []
-        seen_names: set[str] = set()
-        cur_off = 0
-        for raw_ln in spec_lines.splitlines():
-            ln = raw_ln.split("//", 1)[0].split("#", 1)[0].strip().rstrip(";")
-            if not ln:
-                continue
-            parts = ln.split()
-            if len(parts) == 2:
-                ftype, fname = parts[0].lower(), parts[1]
-                off = cur_off
-            elif len(parts) >= 3:
-                off = int(parts[0], 0)
-                ftype, fname = parts[1].lower(), parts[2]
-            else:
-                raise ValueError(f"Riga non valida: '{raw_ln}' (usa 'tipo nome' es. 'i32 hp')")
-            if off < 0:
-                raise ValueError(f"Offset negativo non consentito per '{fname}': {off}")
-            if ftype not in STRUCT_TYPES:
-                raise ValueError(f"Tipo sconosciuto '{ftype}'. Tipi validi: {', '.join(STRUCT_TYPES.keys())}")
-            if fname in seen_names:
-                raise ValueError(f"Campo duplicato nella struct: '{fname}'")
-            sz = STRUCT_TYPES[ftype][0]
-            if off + sz > self.MAX_STRUCT_SIZE:
-                raise ValueError(
-                    f"Dimensione struct eccessiva ({off + sz} byte per '{fname}'; max {self.MAX_STRUCT_SIZE} byte)."
-                )
-            seen_names.add(fname)
-            fields.append(StructField(name=fname, ftype=ftype, offset=off, size=sz))
-            cur_off = max(cur_off, off + sz)
-
-        if not fields:
-            raise ValueError("Inserisci almeno un campo valido.")
-        sdef = StructDef(name=clean_name, fields=fields)
-        self.structs[clean_name] = sdef
+        sdef = StructDef.from_spec_text(name, spec_lines, max_size=self.MAX_STRUCT_SIZE)
+        self.structs[sdef.name] = sdef
         self.save()
         return sdef
+
+    def save_struct(self, sdef: StructDef) -> StructDef:
+        """Salva o aggiorna una StructDef già costruita."""
+        if sdef.total_size > self.MAX_STRUCT_SIZE:
+            raise ValueError(f"Dimensione struct eccessiva ({sdef.total_size} > {self.MAX_STRUCT_SIZE} byte).")
+        self.structs[sdef.name] = sdef
+        self.save()
+        return sdef
+
+    upsert_struct = save_struct
 
     def get(self, name: str) -> StructDef | None:
         return self.structs.get(name)
@@ -268,10 +307,30 @@ class StructManager:
     def list_structs(self) -> list[StructDef]:
         return list(self.structs.values())
 
-    def delete(self, name: str) -> None:
+    def delete(self, name: str) -> bool:
         if name in self.structs:
             del self.structs[name]
             self.save()
+            return True
+        return False
+
+    delete_struct = delete
+
+    @classmethod
+    def decode_struct(cls, sdef: StructDef, raw_bytes: bytes, base_addr: int) -> list[dict]:
+        """Decodifica i campi di `sdef` restituendo offset/addr numerici e `raw_hex` (per la UI Qt 6)."""
+        rows = cls.decode_bytes(sdef, raw_bytes, base_addr)
+        out: list[dict] = []
+        for f, r in zip(sdef.fields, rows):
+            out.append({
+                "offset": f.offset,
+                "addr": base_addr + f.offset,
+                "name": r["name"],
+                "ftype": r["ftype"],
+                "value": r["value"],
+                "raw_hex": r["hex"],
+            })
+        return out
 
     @staticmethod
     def decode_bytes(sdef: StructDef, raw_bytes: bytes, base_addr: int) -> list[dict]:

@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import secrets
 import shutil
 import subprocess
 import threading
@@ -56,6 +57,7 @@ from errors import (
     classify_gdb_error_line,
     detect_missing_libraries,
     get_error_info,
+    inspect_elf_dependencies_static,
 )
 from gdb_backend import GdbController, GdbMIParser
 from ghidra_backend import GhidraDecompiler, GhidraProfileManager
@@ -114,8 +116,8 @@ from ui_qt.tools_panels import CSyntaxHighlighter, CpuFlagsQtBar, EntropyChartQt
 class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixin, GdbControllerMixin):
     """Workbench Qt6 completo collegato al 100% a tutti i motori backend di Kitsune."""
 
-    binaryLoaded = Signal(str, object, object)  # (path, result_dict, err_str)
-    ghidraFinished = Signal(object, object)     # (result_dict, err_str)
+    binaryLoaded = Signal(int, str, object, object)    # (gen, path, result_dict, err_str)
+    ghidraFinished = Signal(int, str, object, object)  # (gen, bin_path, result_data, err_str)
 
     M_RIP = "===GUI_RIP==="
     M_REGS = "===GUI_REGS==="
@@ -138,9 +140,29 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.font_size: int = int(self.config.get("font_size", 10))
         self.tr = Translator(self.config.get("language", "it"))
 
-        # Motori backend condivisi (zero duplicazione!)
-        self.gdb_queue: queue.Queue = queue.Queue()
-        self.prog_io_queue: queue.Queue = queue.Queue()
+        # Marker crittografici univoci per sessione (impediscono marker-spoofing da binari malevoli!)
+        self._session_nonce: str = secrets.token_hex(8)
+        n = self._session_nonce
+        self.M_RIP = f"===GUI_RIP_{n}==="
+        self.M_REGS = f"===GUI_REGS_{n}==="
+        self.M_STACK = f"===GUI_STACK_{n}==="
+        self.M_DUMP = f"===GUI_DUMP_{n}==="
+        self.M_BPS = f"===GUI_BPS_{n}==="
+        self.M_BT = f"===GUI_BT_{n}==="
+        self.M_VMMAP = f"===GUI_VMMAP_{n}==="
+        self.M_END = f"===GUI_END_{n}==="
+        self.STRUCT_MARKER_START = f"===GUI_STRUCT_JSON_{n}==="
+        self.STRUCT_MARKER_END = f"===GUI_STRUCT_END_{n}==="
+        self.DATA_INSPECT_MARKER_START = f"===GUI_DATA_INSPECT_JSON_{n}==="
+        self.DATA_INSPECT_MARKER_END = f"===GUI_DATA_INSPECT_END_{n}==="
+        self.GEF_MARKER_START = f"===GUI_GEF_JSON_{n}==="
+        self.GEF_MARKER_END = f"===GUI_GEF_END_{n}==="
+        self.REBUILD_MARKER_START = f"===GUI_REBUILD_JSON_{n}==="
+        self.REBUILD_MARKER_END = f"===GUI_REBUILD_END_{n}==="
+
+        # Motori backend condivisi (zero duplicazione, code limitate anti-flood/anti-OOM!)
+        self.gdb_queue: queue.Queue = queue.Queue(maxsize=8192)
+        self.prog_io_queue: queue.Queue = queue.Queue(maxsize=4096)
         self.gdb = GdbController(self.gdb_queue, self.prog_io_queue)
         self.addr_mapper: AddressMapper = AddressMapper()
         self.static_prog = None
@@ -177,6 +199,11 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self._bp_addrs: Set[int] = set()
         self._var_access_events: List[Dict[str, Any]] = []
         self._pending_wp_hit: Optional[Dict[str, str]] = None
+        self._last_wp_log_item = None
+        self._pending_rebuild_out_path: Optional[str] = None
+        self._pending_struct_name: Optional[str] = None
+        self._load_gen: int = 0
+        self._ghidra_gen: int = 0
 
         self.setWindowTitle("Kitsune — Reverse Engineering Workbench (Qt6)")
         self.resize(1540, 920)
@@ -865,6 +892,7 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.prog_io_view = QPlainTextEdit()
         self.prog_io_view.setObjectName("CodeView")
         self.prog_io_view.setReadOnly(True)
+        self.prog_io_view.setMaximumBlockCount(10000)
         lay.addWidget(self.prog_io_view, 1)
         bar = QHBoxLayout()
         self.prog_stdin_ed = QLineEdit()
@@ -884,6 +912,7 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.gdb_console = QPlainTextEdit()
         self.gdb_console.setObjectName("CodeView")
         self.gdb_console.setReadOnly(True)
+        self.gdb_console.setMaximumBlockCount(10000)
         lay.addWidget(self.gdb_console, 1)
         bar = QHBoxLayout()
         self.gdb_cmd_ed = QLineEdit()
@@ -1137,11 +1166,25 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.btn_gef_tele.setObjectName("AccentBtn")
         self.btn_gef_tele.clicked.connect(self._gef_telescope)
         self.btn_gef_canary = QPushButton()
-        self.btn_gef_canary.clicked.connect(lambda: self._gef_send(GefEngine.build_gdb_canary_command()))
+        self.btn_gef_canary.clicked.connect(
+            lambda: self._gef_send(
+                GefEngine.build_gdb_canary_command(
+                    marker_start=self.GEF_MARKER_START,
+                    marker_end=self.GEF_MARKER_END,
+                )
+            )
+        )
         self.btn_gef_got = QPushButton()
         self.btn_gef_got.clicked.connect(self._gef_got)
         self.btn_gef_heap = QPushButton()
-        self.btn_gef_heap.clicked.connect(lambda: self._gef_send(GefEngine.build_gdb_heap_command()))
+        self.btn_gef_heap.clicked.connect(
+            lambda: self._gef_send(
+                GefEngine.build_gdb_heap_command(
+                    marker_start=self.GEF_MARKER_START,
+                    marker_end=self.GEF_MARKER_END,
+                )
+            )
+        )
         self.btn_gef_ptrace = QPushButton()
         self.btn_gef_ptrace.clicked.connect(self._gef_bypass_ptrace)
 
@@ -1432,52 +1475,89 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
             return
 
         self.lbl_status.setText(self.tr.t("msg_loading_bin", name=Path(path).name))
+        abs_path = os.path.abspath(path)
+        lib_dirs_snap = list(self.custom_lib_dirs)
+        self._load_gen += 1
+        gen = self._load_gen
 
         def _worker():
             try:
                 mapper = AddressMapper()
-                mapper.load_binary(path)
-                prog = StaticAnalyzer.build_static_program(path, mapper)
+                mapper.load_binary(abs_path)
+                prog = StaticAnalyzer.build_static_program(abs_path, mapper)
                 xrefs = XrefEngine()
                 xrefs.build(prog)
-                elf_info = StaticAnalyzer.analyze_elf_details(path)
+                elf_info = StaticAnalyzer.analyze_elf_details(abs_path)
                 ldd_libs: List[tuple[str, str, str]] = []
-                if mapper.binary_format == "elf" and shutil.which("ldd"):
-                    try:
-                        env = dict(os.environ)
-                        env["LC_ALL"] = "C"
-                        if self.custom_lib_dirs:
-                            old_ld = env.get("LD_LIBRARY_PATH", "")
-                            env["LD_LIBRARY_PATH"] = ":".join(self.custom_lib_dirs) + (f":{old_ld}" if old_ld else "")
-                        pr = subprocess.run(["ldd", path], capture_output=True, text=True, timeout=3, env=env)
-                        for ln in (pr.stdout or "").splitlines():
-                            s = ln.strip()
-                            if not s:
-                                continue
-                            if "=>" in s:
-                                left, right = s.split("=>", 1)
-                                ldd_libs.append(("SYS LIB (ldd)", left.strip(), right.strip()))
-                            else:
-                                ldd_libs.append(("SYS LIB (ldd)", s.split()[0], s))
-                    except Exception:
-                        pass
+                if mapper.binary_format == "elf":
+                    dep_info = inspect_elf_dependencies_static(abs_path, extra_lib_dirs=lib_dirs_snap)
+                    interp = str(dep_info.get("interpreter") or "")
+                    if dep_info.get("suspicious_interp"):
+                        elf_info["suspicious_interp"] = interp
+                        ldd_libs.append(("⚠ PT_INTERP SOSPETTO", interp, "Interpreter non standard (possibile malware!)"))
+                    elif interp:
+                        ldd_libs.append(("PT_INTERP (static)", interp, "OK"))
+                    for lib_nm, lib_res in dep_info.get("resolved", []):
+                        ldd_libs.append(("DT_NEEDED (static)", lib_nm, lib_res))
                 elf_info["ldd_libs"] = ldd_libs
-                self.binaryLoaded.emit(path, {"mapper": mapper, "prog": prog, "xrefs": xrefs, "elf_info": elf_info}, None)
+                self.binaryLoaded.emit(gen, abs_path, {"mapper": mapper, "prog": prog, "xrefs": xrefs, "elf_info": elf_info}, None)
             except Exception as exc:
-                self.binaryLoaded.emit(path, None, str(exc))
+                self.binaryLoaded.emit(gen, abs_path, None, str(exc))
 
         threading.Thread(target=_worker, daemon=True, name="Qt-BinLoader").start()
 
-    def _on_binary_loaded(self, path: str, res: Optional[Dict[str, Any]], err: Optional[str]) -> None:
+    def _reset_session_ui_for_new_binary(self) -> None:
+        """Azzera la sessione GDB precedente e tutti i pannelli dinamici/Ghidra prima di caricare un nuovo binario."""
+        self.gdb.stop_session()
+        self.program_running = False
+        self.inferior_busy = False
+        self.current_rip = None
+        self._ghidra_gen += 1
+        self.btn_decompile.setEnabled(True)
+
+        self.c_functions.clear()
+        self._c_var_renames.clear()
+        self._active_c_func_name = None
+        self.c_func_tree.clear()
+        self.c_editor.clear()
+
+        self.mem_scanner.reset()
+        self.scan_tree.clear()
+        self._set_scan_busy(False)
+
+        self._var_access_events.clear()
+        self.var_log_tree.clear()
+        self._pending_wp_hit = None
+        self._last_wp_log_item = None
+        self._active_data_inspector = None
+        self._pending_rebuild_out_path = None
+        self._pending_struct_name = None
+
+        self.reg_tree.clear()
+        self.bp_tree.clear()
+        self.bt_tree.clear()
+        self.vmmap_tree.clear()
+        self.stack_text.clear()
+        self._last_regs.clear()
+        self._last_eflags = 0
+        self.flags_bar.update_eflags(0)
+        self.lbl_rip.setText(self.tr.t("gdb_inactive"))
+
+    def _on_binary_loaded(self, gen: int, path: str, res: Optional[Dict[str, Any]], err: Optional[str]) -> None:
+        if gen != self._load_gen:
+            return
         if err or not res:
             QMessageBox.critical(self, "Error", err or "Unknown error")
             return
+        self._reset_session_ui_for_new_binary()
+
         self.binary_path = path
         self.binary_name = Path(path).name
         self.addr_mapper = res["mapper"]
         self.static_prog = res["prog"]
         self.xref_engine = res["xrefs"]
         self.project_db.load_for_binary(self.binary_name, mapper=self.addr_mapper, static_prog=self.static_prog)
+        self._bp_addrs = set(self.project_db.breakpoints_static)
 
         fmt = "PE64" if self.addr_mapper.binary_format == "pe" else ("PIE" if self.addr_mapper.is_pie else "No-PIE")
         self.lbl_bin_badge.setText(f"📦 {self.binary_name} • {fmt}")
@@ -1497,7 +1577,7 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         cur_prof = self.ghidra_profiles.get(self.ghidra_prof_cb.currentData() or "clean_ctf")
         cached_c = GhidraDecompiler.load_cached(path, self.config.conf_dir, profile_id=cur_prof.profile_id)
         if cached_c:
-            self._on_ghidra_finished(cached_c, None)
+            self._on_ghidra_finished(self._ghidra_gen, path, cached_c, None)
 
         main_fn = next((f for f in self.static_prog.sorted_functions if f.orig_name == "main"), None)
         tgt = main_fn.start_addr if main_fn else (self.addr_mapper.entry_static or 0)
@@ -1505,35 +1585,16 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
             self.disasm_view.jump_to_address(tgt, push_history=False)
             self._inspect_hex_addr(tgt)
 
-        # Auto-avvio GDB per ELF Linux (con controllo librerie mancanti + permesso +x)
-        if self.addr_mapper.binary_format == "elf":
-            if not os.access(path, os.X_OK):
-                if QMessageBox.question(self, "chmod +x", f"'{self.binary_name}' is not executable. Add +x?") == QMessageBox.StandardButton.Yes:
-                    try:
-                        os.chmod(path, os.stat(path).st_mode | 0o111)
-                    except OSError:
-                        pass
-            missing = detect_missing_libraries(path, extra_lib_dirs=self.custom_lib_dirs)
-            if missing:
-                info = get_error_info("MISSING_SHARED_LIB", lang=self.tr.lang)
-                self._log_gdb(f"[{info.code}] {', '.join(missing)}\n")
-                dlg = MissingLibsQtDialog(self, self.tr, self.binary_name, missing)
-                if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_paths:
-                    extra_dirs = build_lib_search_dirs(dlg.selected_paths)
-                    for d in extra_dirs:
-                        if d not in self.custom_lib_dirs:
-                            self.custom_lib_dirs.append(d)
-                    self._log_gdb(f"[SISTEMA] LD_LIBRARY_PATH += {', '.join(extra_dirs)}\n")
-                else:
-                    self.lbl_status.setText(f"Statico — Missing libs: {', '.join(missing)}")
-                    return
-            ok, msg = self.gdb.start_session(path, extra_lib_dirs=self.custom_lib_dirs)
-            self._log_gdb(f"[GDB] {msg}\n")
-            if ok:
-                self.program_running = True
-                self._gdb_restart()
+        # Modalità Statica Sicura di default: NON esegue mai il binario all'apertura (protezione anti-malware!)
+        elf_info = res.get("elf_info") or {}
+        if elf_info.get("suspicious_interp"):
+            susp = str(elf_info["suspicious_interp"])
+            self._log_gdb(f"[⚠ SICUREZZA] PT_INTERP non standard rilevato: {susp} — NON eseguito!\n")
+            self.lbl_status.setText(f"⚠ PT_INTERP sospetto ({susp}) — Modalità Statica Sicura")
+        elif self.addr_mapper.binary_format == "elf":
+            self.lbl_status.setText(f"🛡 Modalità Statica Sicura: {self.binary_name} — premi ▶ Avvia per eseguire in GDB")
         else:
-            self.lbl_status.setText(f"PE Static Ready: {self.binary_name}")
+            self.lbl_status.setText(f"🛡 PE Static Ready: {self.binary_name}")
 
     def _populate_disasm_static(self) -> None:
         if not self.static_prog:

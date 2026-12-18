@@ -10,6 +10,7 @@ Supporta:
 from dataclasses import dataclass
 import json
 import math
+import secrets
 import struct
 from typing import Dict, List, Optional, Tuple
 
@@ -53,6 +54,9 @@ class MemScanEngine:
     MARKER_END = "===GUI_SCAN_END==="
 
     def __init__(self):
+        nonce = secrets.token_hex(8)
+        self.MARKER_START = f"===GUI_SCAN_JSON_{nonce}==="
+        self.MARKER_END = f"===GUI_SCAN_END_{nonce}==="
         self.hits: List[MemScanHit] = []
         self.last_vtype: str = "all"
         self.scan_count: int = 0

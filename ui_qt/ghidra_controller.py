@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 from pathlib import Path
 import queue
@@ -100,50 +101,68 @@ class GhidraControllerMixin:
             QMessageBox.warning(self, "Ghidra", get_error_info("GHIDRA_NOT_FOUND", lang=self.tr.lang).recovery_hint)
             return
         prof = self.ghidra_profiles.get(self.ghidra_prof_cb.currentData() or "clean_ctf")
+        bin_path = self.binary_path
+        is_pie = bool(self.addr_mapper and self.addr_mapper.is_pie)
+        timeout_sec = int(self.config.get("ghidra_timeout", 180))
+        cache_dir = self.config.conf_dir
+        gen = getattr(self, "_ghidra_gen", 0) + 1
+        self._ghidra_gen = gen
         self.btn_decompile.setEnabled(False)
         self.lbl_status.setText("⏳ Ghidra Headless...")
 
         def _w():
             ok, data_or_err = GhidraDecompiler.decompile_binary(
-                self.binary_path,
+                bin_path,
                 headless,
-                cache_dir=self.config.conf_dir,
-                timeout=int(self.config.get("ghidra_timeout", 180)),
+                is_pie=is_pie,
+                cache_dir=cache_dir,
+                timeout=timeout_sec,
                 force_refresh=force_refresh,
                 profile=prof,
             )
             if ok:
-                self.ghidraFinished.emit(data_or_err, None)
+                self.ghidraFinished.emit(gen, bin_path, data_or_err, None)
             else:
-                self.ghidraFinished.emit(None, str(data_or_err))
+                self.ghidraFinished.emit(gen, bin_path, None, str(data_or_err))
 
         threading.Thread(target=_w, daemon=True, name="Qt-Ghidra").start()
 
-    def _on_ghidra_finished(self, data: Any, err: Optional[str]) -> None:
+    def _on_ghidra_finished(self, gen: int, bin_path: str, data: Any, err: Optional[str]) -> None:
+        # Scarta risultati obsoleti se nel frattempo l'utente ha cambiato binario o rilanciato Ghidra
+        if gen != getattr(self, "_ghidra_gen", gen) or (bin_path and self.binary_path and bin_path != self.binary_path):
+            return
         self.btn_decompile.setEnabled(True)
         if err or not data:
             self.c_editor.setPlainText(f"// Ghidra Error:\n// {err}")
             return
         fn_map: Dict[str, Dict[str, Any]] = {}
+        raw_list: Optional[List[Dict[str, Any]]] = None
         if isinstance(data, list):
-            for entry in data:
-                if isinstance(entry, dict) and entry.get("name"):
-                    fn_map[str(entry["name"])] = entry
+            raw_list = data
         elif isinstance(data, dict):
             raw_f = data.get("functions", data)
             if isinstance(raw_f, dict):
                 fn_map = raw_f
             elif isinstance(raw_f, list):
-                for entry in raw_f:
-                    if isinstance(entry, dict) and entry.get("name"):
-                        fn_map[str(entry["name"])] = entry
+                raw_list = raw_f
+
+        if raw_list is not None:
+            if any(isinstance(e, dict) and "rel_start" in e for e in raw_list):
+                try:
+                    raw_list = GhidraDecompiler.normalize_ghidra_functions(raw_list)
+                except Exception:
+                    pass
+            for entry in raw_list:
+                if isinstance(entry, dict) and entry.get("name"):
+                    fn_map[str(entry["name"])] = entry
 
         self.c_functions = fn_map
         self.c_func_tree.clear()
         main_item = None
         first_item = None
         for nm, fdata in sorted(self.c_functions.items()):
-            it = QTreeWidgetItem(self.c_func_tree, [nm, str(fdata.get("addr", ""))])
+            addr_disp = str(fdata.get("rel_start") or fdata.get("addr") or "")
+            it = QTreeWidgetItem(self.c_func_tree, [nm, addr_disp])
             if first_item is None:
                 first_item = it
             if nm == "main":
@@ -200,12 +219,12 @@ class GhidraControllerMixin:
         self.btn_go_false.setVisible(False)
 
         if not row or row.get("kind") != "insn":
-            title = row.get("title", "—") if row else "—"
+            title = html.escape(str(row.get("title", "—") if row else "—"))
             self.lbl_branch_info.setText(f"<b>{title}</b>")
             return
 
-        addr_hex = row.get("addr_hex", "")
-        code = row.get("code", "")
+        addr_hex = html.escape(str(row.get("addr_hex", "")))
+        code = html.escape(str(row.get("code", "")))
         mnem = row.get("mnemonic", "")
         bkind = row.get("branch_kind", "seq")
         tgt = row.get("target_addr")
@@ -216,7 +235,8 @@ class GhidraControllerMixin:
             if self.static_prog:
                 fn = self.static_prog.functions_by_addr.get(a)
                 if fn:
-                    return f"0x{a:x} &lt;{self.project_db.display_func_name(fn.orig_name, fn.start_addr)}&gt;"
+                    safe_fn = html.escape(self.project_db.display_func_name(fn.orig_name, fn.start_addr))
+                    return f"0x{a:x} &lt;{safe_fn}&gt;"
             return f"0x{a:x}"
 
         if bkind == "cond" and tgt is not None:

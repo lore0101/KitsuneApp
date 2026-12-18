@@ -218,8 +218,12 @@ class StaticAnalyzer:
                 return info
 
         env = _c_env()
-        res_h = subprocess.run(["readelf", "-h", binary_path], capture_output=True, text=True, env=env)
-        if res_h.returncode == 0:
+        abs_bin = os.path.abspath(binary_path)
+        try:
+            res_h = subprocess.run(["readelf", "-h", abs_bin], capture_output=True, text=True, timeout=15, env=env)
+        except subprocess.TimeoutExpired:
+            res_h = None
+        if res_h is not None and res_h.returncode == 0:
             for line in res_h.stdout.splitlines():
                 if "Entry point address:" in line:
                     m = re.search(r"(0x[0-9a-fA-F]+)", line)
@@ -231,8 +235,11 @@ class StaticAnalyzer:
                 elif "Machine:" in line:
                     info["arch"] = line.split(":", 1)[1].strip()
 
-        res_s = subprocess.run(["readelf", "-S", "-W", binary_path], capture_output=True, text=True, env=env)
-        if res_s.returncode == 0 and re.search(r"\.symtab\s+SYMTAB", res_s.stdout):
+        try:
+            res_s = subprocess.run(["readelf", "-S", "-W", abs_bin], capture_output=True, text=True, timeout=15, env=env)
+        except subprocess.TimeoutExpired:
+            res_s = None
+        if res_s is not None and res_s.returncode == 0 and re.search(r"\.symtab\s+SYMTAB", res_s.stdout):
             info["is_stripped"] = False
         return info
 
@@ -240,13 +247,17 @@ class StaticAnalyzer:
     def _extract_strings(binary_path: str, min_len: int = 4) -> list[tuple[str, str]]:
         if shutil.which("strings") is None:
             return []
-        res = subprocess.run(
-            ["strings", "-t", "x", "-n", str(min_len), binary_path],
-            capture_output=True,
-            text=True,
-            errors="replace",
-            env=_c_env(),
-        )
+        try:
+            res = subprocess.run(
+                ["strings", "-t", "x", "-n", str(min_len), os.path.abspath(binary_path)],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=20,
+                env=_c_env(),
+            )
+        except subprocess.TimeoutExpired:
+            return []
         if res.returncode != 0:
             return []
         out = []
@@ -264,7 +275,7 @@ class StaticAnalyzer:
     def _run_readelf(path: str, flags: list[str]) -> str:
         try:
             proc = subprocess.run(
-                ["readelf", *flags, path],
+                ["readelf", *flags, os.path.abspath(path)],
                 capture_output=True,
                 text=True,
                 errors="replace",
@@ -531,7 +542,7 @@ class StaticAnalyzer:
         # 1. Estrazione disassemblato completo con byte raw tramite objdump (ELF + PE32/PE32+)
         try:
             proc = subprocess.run(
-                ["objdump", "--insn-width=16", "-d", "-M", "intel", binary_path],
+                ["objdump", "--insn-width=16", "-d", "-M", "intel", os.path.abspath(binary_path)],
                 capture_output=True,
                 text=True,
                 errors="replace",
@@ -800,7 +811,7 @@ class StaticAnalyzer:
         if mapper.binary_format == "elf":
             try:
                 proc = subprocess.run(
-                    ["readelf", "-sW", binary_path],
+                    ["readelf", "-sW", os.path.abspath(binary_path)],
                     capture_output=True,
                     text=True,
                     errors="replace",

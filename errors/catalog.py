@@ -431,40 +431,155 @@ def build_lib_search_dirs(lib_files: List[str]) -> List[str]:
     return dirs
 
 
-def detect_missing_libraries(
+_STANDARD_INTERP_RE = re.compile(
+    r"^/(?:usr/)?lib(?:64|32|x32)?/(?:[a-zA-Z0-9_.-]+/)?"
+    r"(?:ld-linux(?:-[a-zA-Z0-9_-]+)?\.so(?:\.\d+)*|ld-musl-[a-zA-Z0-9_-]+\.so\.\d+|ld64\.so\.\d+)$"
+)
+_LDCONFIG_CACHE: Optional[Dict[str, str]] = None
+
+
+def _get_ldconfig_map() -> Dict[str, str]:
+    """Legge la cache di sistema `ldconfig -p` senza mai eseguire alcun binario target."""
+    global _LDCONFIG_CACHE
+    if _LDCONFIG_CACHE is not None:
+        return _LDCONFIG_CACHE
+    mapping: Dict[str, str] = {}
+    ldcfg = shutil.which("ldconfig") or ("/sbin/ldconfig" if os.path.isfile("/sbin/ldconfig") else None)
+    if ldcfg:
+        try:
+            env = dict(os.environ)
+            env["LC_ALL"] = "C"
+            proc = subprocess.run([ldcfg, "-p"], capture_output=True, text=True, errors="replace", timeout=3, env=env)
+            for ln in (proc.stdout or "").splitlines():
+                m = re.match(r"^\s*(\S+)\s+\([^)]*\)\s*=>\s*(\S+)\s*$", ln)
+                if m:
+                    mapping.setdefault(m.group(1), m.group(2))
+        except Exception:
+            pass
+    _LDCONFIG_CACHE = mapping
+    return mapping
+
+
+def inspect_elf_dependencies_static(
     binary_path: str,
     extra_lib_dirs: Optional[List[str]] = None,
-    timeout: float = 3.0,
-) -> List[str]:
-    """Rileva rapidamente tramite `ldd` le librerie condivise mancanti (`=> not found`) di un ELF Linux."""
-    if not binary_path or not os.path.isfile(binary_path):
-        return []
-    ldd_bin = shutil.which("ldd")
-    if not ldd_bin:
-        return []
+    timeout: float = 5.0,
+) -> Dict[str, object]:
+    """Analizza PT_INTERP e DT_NEEDED in modo 100% STATICO (via readelf, MAI `ldd`!).
 
+    Evita l'esecuzione del dynamic linker / PT_INTERP di binari ELF non fidati o malevoli.
+    """
+    result: Dict[str, object] = {
+        "interpreter": "",
+        "suspicious_interp": False,
+        "resolved": [],
+        "missing": [],
+    }
+    if not binary_path or not os.path.isfile(binary_path):
+        return result
+    readelf_bin = shutil.which("readelf")
+    if not readelf_bin:
+        return result
+
+    abs_bin = os.path.abspath(binary_path)
+    bin_dir = os.path.dirname(abs_bin)
     env = dict(os.environ)
     env["LC_ALL"] = "C"
     env["LANG"] = "C"
-    if extra_lib_dirs:
-        old_ld = env.get("LD_LIBRARY_PATH", "")
-        joined = ":".join(extra_lib_dirs)
-        env["LD_LIBRARY_PATH"] = f"{joined}:{old_ld}" if old_ld else joined
 
     try:
         proc = subprocess.run(
-            [ldd_bin, binary_path],
+            [readelf_bin, "-l", "-d", "-W", abs_bin],
             capture_output=True,
             text=True,
             errors="replace",
             timeout=timeout,
             env=env,
         )
-        combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        out = proc.stdout or ""
     except Exception:
-        return []
+        return result
 
-    return parse_ldd_missing(combined)
+    interp = ""
+    needed: List[str] = []
+    seen_needed = set()
+    rpaths: List[str] = []
+
+    for ln in out.splitlines():
+        m_int = re.search(r"Requesting program interpreter:\s*([^\]]+)\]", ln)
+        if m_int and not interp:
+            interp = m_int.group(1).strip()
+        m_need = re.search(r"\(NEEDED\)\s+Shared library:\s*\[([^\]]+)\]", ln)
+        if m_need:
+            lib = m_need.group(1).strip()
+            if lib and lib not in seen_needed:
+                seen_needed.add(lib)
+                needed.append(lib)
+        m_rp = re.search(r"\((?:RPATH|RUNPATH)\)\s+Library (?:rpath|runpath):\s*\[([^\]]+)\]", ln)
+        if m_rp:
+            for raw_d in m_rp.group(1).split(":"):
+                d = raw_d.strip().replace("$ORIGIN", bin_dir).replace("${ORIGIN}", bin_dir)
+                if d and os.path.isdir(d) and d not in rpaths:
+                    rpaths.append(d)
+
+    suspicious = bool(interp and not _STANDARD_INTERP_RE.match(interp))
+    result["interpreter"] = interp
+    result["suspicious_interp"] = suspicious
+
+    search_dirs: List[str] = []
+    for d in list(extra_lib_dirs or []) + rpaths + [
+        p for p in os.environ.get("LD_LIBRARY_PATH", "").split(":") if p
+    ] + [
+        "/lib64",
+        "/usr/lib64",
+        "/lib",
+        "/usr/lib",
+        "/lib/x86_64-linux-gnu",
+        "/usr/lib/x86_64-linux-gnu",
+        "/lib/i386-linux-gnu",
+        "/usr/lib/i386-linux-gnu",
+    ]:
+        if d and os.path.isdir(d) and d not in search_dirs:
+            search_dirs.append(d)
+
+    ldcfg = _get_ldconfig_map()
+    resolved: List[Tuple[str, str]] = []
+    missing: List[str] = []
+
+    for lib in needed:
+        found_path: Optional[str] = None
+        if "/" in lib:
+            cand = os.path.abspath(lib) if os.path.isabs(lib) else os.path.abspath(os.path.join(bin_dir, lib))
+            if os.path.isfile(cand):
+                found_path = cand
+        else:
+            for d in search_dirs:
+                cand = os.path.join(d, lib)
+                if os.path.isfile(cand):
+                    found_path = cand
+                    break
+            if not found_path and lib in ldcfg and os.path.isfile(ldcfg[lib]):
+                found_path = ldcfg[lib]
+
+        if found_path:
+            resolved.append((lib, found_path))
+        else:
+            resolved.append((lib, "not found"))
+            missing.append(lib)
+
+    result["resolved"] = resolved
+    result["missing"] = missing
+    return result
+
+
+def detect_missing_libraries(
+    binary_path: str,
+    extra_lib_dirs: Optional[List[str]] = None,
+    timeout: float = 5.0,
+) -> List[str]:
+    """Rileva in modo 100% STATICO (senza mai eseguire `ldd`) le librerie condivise mancanti di un ELF Linux."""
+    info = inspect_elf_dependencies_static(binary_path, extra_lib_dirs=extra_lib_dirs, timeout=timeout)
+    return list(info.get("missing") or [])
 
 
 def parse_ldd_missing(ldd_output: str) -> List[str]:

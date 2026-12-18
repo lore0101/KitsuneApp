@@ -74,6 +74,74 @@ from ui_qt.essential_dialogs import (
 )
 
 
+def _clean_gdb_line(val: str, strip_semicolon: bool = False) -> str:
+    """Rimuove caratteri di controllo (CR/LF/NUL e opzionalmente ';') prima dell'invio a GDB."""
+    pat = r"[\r\n;\x00]" if strip_semicolon else r"[\r\n\x00]"
+    return re.sub(pat, "", val or "").strip()
+
+
+def parse_vmmap_line(ln: str) -> Optional[tuple[str, str, str, str, str, str]]:
+    """Parsa una riga di `info proc mappings` (sia 5 colonne sia 6 colonne GDB >= 11).
+
+    Ritorna `(start, end, size, offset, perms, obj)` oppure `None` se non è una riga valida.
+    """
+    parts = ln.split(None, 5)
+    if len(parts) < 4 or not parts[0].startswith("0x") or not parts[1].startswith("0x"):
+        return None
+    start_s, end_s, size_s, off_s = parts[0], parts[1], parts[2], parts[3]
+    perms = ""
+    obj = ""
+    if len(parts) >= 6:
+        perms, obj = parts[4], parts[5].strip()
+    elif len(parts) == 5:
+        if re.fullmatch(r"[rwxsp-]+", parts[4]):
+            perms = parts[4]
+        else:
+            obj = parts[4].strip()
+    return start_s, end_s, size_s, off_s, perms, obj
+
+
+def extract_pie_base_from_vmmap(lines: List[str], binary_path: str = "", binary_name: str = "") -> Optional[int]:
+    """Estrae l'indirizzo base di caricamento del binario dall'output `info proc mappings` di GDB."""
+    target_real = os.path.realpath(binary_path) if binary_path else ""
+    target_name = binary_name or (Path(binary_path).name if binary_path else "")
+    if not target_real and not target_name:
+        return None
+    best_zero_off: Optional[int] = None
+    best_any: Optional[int] = None
+    for ln in lines:
+        parsed = parse_vmmap_line(ln)
+        if not parsed:
+            continue
+        start_s, _end_s, _size_s, off_s, _perms, obj = parsed
+        if not obj or obj.startswith("["):
+            continue
+        obj_match = False
+        if target_real and obj == target_real:
+            obj_match = True
+        elif target_real:
+            try:
+                if os.path.realpath(obj) == target_real:
+                    obj_match = True
+            except OSError:
+                pass
+        if not obj_match and target_name and Path(obj).name == target_name:
+            obj_match = True
+        if not obj_match:
+            continue
+        try:
+            start_addr = int(start_s, 16)
+            off_val = int(off_s, 16)
+        except ValueError:
+            continue
+        if off_val == 0:
+            if best_zero_off is None or start_addr < best_zero_off:
+                best_zero_off = start_addr
+        if best_any is None or start_addr < best_any:
+            best_any = start_addr
+    return best_zero_off if best_zero_off is not None else best_any
+
+
 class GdbControllerMixin:
     """Gestisce esecuzione GDB live, polling coda, framing JSON, Scanner RAM, GEF, Watchpoint e Snapshot."""
 
@@ -183,14 +251,27 @@ class GdbControllerMixin:
 
     def _gef_telescope(self) -> None:
         expr = self.gef_tele_ed.text().strip() or "$rsp"
-        self._gef_send(GefEngine.build_gdb_telescope_command(expr, count=12))
+        self._gef_send(
+            GefEngine.build_gdb_telescope_command(
+                expr,
+                count=12,
+                marker_start=self.GEF_MARKER_START,
+                marker_end=self.GEF_MARKER_END,
+            )
+        )
 
     def _gef_got(self) -> None:
         entries = []
         if self.static_prog and self.static_prog.imports_by_got and self.addr_mapper:
             for ga, imp in sorted(self.static_prog.imports_by_got.items()):
                 entries.append((imp.name, self.addr_mapper.static_to_runtime(ga)))
-        self._gef_send(GefEngine.build_gdb_got_command(entries))
+        self._gef_send(
+            GefEngine.build_gdb_got_command(
+                entries,
+                marker_start=self.GEF_MARKER_START,
+                marker_end=self.GEF_MARKER_END,
+            )
+        )
 
     def _gef_bypass_ptrace(self) -> None:
         if not self.gdb.alive:
@@ -224,17 +305,56 @@ class GdbControllerMixin:
         dlg = WatchpointQtDialog(self, self.tr, initial_expr=initial_expr, gdb_alive=self.gdb.alive)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_data:
             d = dlg.result_data
-            if self.gdb.alive:
-                expr = d["expr"]
-                if expr.startswith("*0x"):
-                    ctype = {1: "char", 2: "short", 4: "int", 8: "long long"}.get(d["size"], "int")
-                    expr = f"*({ctype}*){expr[1:]}"
-                self.gdb.send_raw(f"{d['mode']} {expr}")
+            clean_expr = _clean_gdb_line(str(d.get("expr", "")), strip_semicolon=True)
+            if not clean_expr:
+                return
+            mode_map = {
+                "awatch": "access",
+                "watch": "write",
+                "rwatch": "read",
+                "access": "access",
+                "write": "write",
+                "read": "read",
+            }
+            wp_mode = mode_map.get(str(d.get("mode", "watch")), "write")
+            wp_size = int(d.get("size", 4))
+            wp_note = str(d.get("note", "")).strip()
+
+            st_addr: Optional[int] = None
+            raw_target = clean_expr.lstrip("*").strip()
+            if re.fullmatch(r"0[xX][0-9a-fA-F]+", raw_target):
+                try:
+                    parsed_addr = int(raw_target, 16)
+                    if self.addr_mapper:
+                        norm_st, _ = self.addr_mapper.normalize_address(parsed_addr)
+                        st_addr = norm_st if norm_st is not None else parsed_addr
+                    else:
+                        st_addr = parsed_addr
+                except ValueError:
+                    st_addr = None
+
+            entry = self.project_db.add_watchpoint(
+                expr=clean_expr,
+                static_addr=st_addr,
+                mode=wp_mode,
+                size=wp_size,
+                note=wp_note,
+            )
+            cmd = entry.to_gdb_command(self.addr_mapper)
+            if cmd and self.gdb.alive:
+                self.gdb.send_raw(cmd)
                 self._request_gdb_state()
 
     def _clear_all_watchpoints(self) -> None:
+        if self.project_db.watchpoints:
+            self.project_db.watchpoints.clear()
+            self.project_db.save()
         if self.gdb.alive:
-            self.gdb.send_raw("delete")
+            self.gdb.send_raw(
+                "python _wt={getattr(gdb,k,-99) for k in "
+                "('BP_WATCHPOINT','BP_HARDWARE_WATCHPOINT','BP_READ_WATCHPOINT','BP_ACCESS_WATCHPOINT')}; "
+                "[bp.delete() for bp in (gdb.breakpoints() or []) if bp.type in _wt]"
+            )
             self._request_gdb_state()
 
     def _clear_var_events(self) -> None:
@@ -360,14 +480,54 @@ class GdbControllerMixin:
     # =========================================================================
     # GDB LIVE CONTROL & QUEUE POLLING (30ms)
     # =========================================================================
+    def _ensure_gdb_session_for_elf(self) -> bool:
+        """Avvia la sessione GDB su richiesta esplicita dell'utente (mai automaticamente all'apertura)."""
+        if self.gdb.alive:
+            return True
+        if not self.binary_path or not self.addr_mapper:
+            return False
+        if self.addr_mapper.binary_format != "elf":
+            QMessageBox.information(self, "GDB", "Per eseguibili Windows PE usa Proton / Wine o Remote GDB.")
+            return False
+        path = self.binary_path
+        if not os.access(path, os.X_OK):
+            if QMessageBox.question(self, "chmod +x", f"'{self.binary_name}' is not executable. Add +x?") == QMessageBox.StandardButton.Yes:
+                try:
+                    os.chmod(path, os.stat(path).st_mode | 0o111)
+                except OSError:
+                    pass
+            else:
+                return False
+        missing = detect_missing_libraries(path, extra_lib_dirs=self.custom_lib_dirs)
+        if missing:
+            info = get_error_info("MISSING_SHARED_LIB", lang=self.tr.lang)
+            self._log_gdb(f"[{info.code}] {', '.join(missing)}\n")
+            dlg = MissingLibsQtDialog(self, self.tr, self.binary_name, missing)
+            if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_paths:
+                extra_dirs = build_lib_search_dirs(dlg.selected_paths)
+                for d in extra_dirs:
+                    if d not in self.custom_lib_dirs:
+                        self.custom_lib_dirs.append(d)
+                self._log_gdb(f"[SISTEMA] LD_LIBRARY_PATH += {', '.join(extra_dirs)}\n")
+            else:
+                self.lbl_status.setText(f"Statico — Missing libs: {', '.join(missing)}")
+                return False
+        ok, msg = self.gdb.start_session(path, extra_lib_dirs=self.custom_lib_dirs)
+        self._log_gdb(f"[GDB] {msg}\n")
+        if ok:
+            self.program_running = True
+        return ok
+
     def _gdb_restart(self) -> None:
         if not self.gdb.alive:
-            return
-        args = self.args_ed.text().strip()
+            if not self._ensure_gdb_session_for_elf():
+                return
+        args = _clean_gdb_line(self.args_ed.text())
         if args:
             self.gdb.send_raw(f"set args {args}")
-        self.gdb.send_raw("tbreak main")
-        self.gdb.send_raw("run")
+        # `starti` ferma alla 1a istruzione PRIMA di .init_array / costruttori / main (sicuro anche su malware e binari stripped!)
+        self.gdb.send_raw("starti")
+        self._log_gdb("[🛡 SAFE START] Processo fermato alla 1ª istruzione (starti, prima di .init_array/main).\n")
         self._request_gdb_state()
 
     def _gdb_continue(self) -> None:
@@ -402,13 +562,15 @@ class GdbControllerMixin:
             text=item.text(1),
         )
         if ok and val.strip():
-            self.gdb.send_raw(f"set ${rname} = {val.strip()}")
-            self._request_gdb_state()
+            clean_val = _clean_gdb_line(val, strip_semicolon=True)
+            if clean_val:
+                self.gdb.send_raw(f"set ${rname} = {clean_val}")
+                self._request_gdb_state()
 
     def _send_prog_stdin(self) -> None:
         txt = self.prog_stdin_ed.text()
         self.prog_stdin_ed.clear()
-        self.gdb.send_prog_input(txt + "\n")
+        self.gdb.send_program_input(txt)
         self.prog_io_view.appendPlainText(f"> {txt}")
 
     def _send_gdb_cmd(self) -> None:
@@ -459,13 +621,13 @@ class GdbControllerMixin:
             self.lbl_rip.setText(self.tr.t("gdb_inactive"))
             return
 
-        # Frame JSON strutturati (Scanner, GEF, Struct, Data Inspector, Unpacker)
+        # Frame JSON strutturati con marker crittografici per sessione (anti marker-spoofing)
         for mk_s, mk_e, mode in (
             (self.mem_scanner.MARKER_START, self.mem_scanner.MARKER_END, "scan"),
-            (GefEngine.MARKER_START, GefEngine.MARKER_END, "gef"),
+            (self.GEF_MARKER_START, self.GEF_MARKER_END, "gef"),
             (self.STRUCT_MARKER_START, self.STRUCT_MARKER_END, "struct"),
             (self.DATA_INSPECT_MARKER_START, self.DATA_INSPECT_MARKER_END, "data"),
-            (UnpackerEngine.MARKER_REBUILD_START, UnpackerEngine.MARKER_REBUILD_END, "rebuild"),
+            (self.REBUILD_MARKER_START, self.REBUILD_MARKER_END, "rebuild"),
         ):
             if mk_s in clean:
                 self._capture_mode = mode
@@ -477,6 +639,9 @@ class GdbControllerMixin:
                 self._json_buf = []
                 if pl is not None:
                     self._dispatch_json_payload(mode, pl)
+                elif mode == "scan":
+                    self._set_scan_busy(False)
+                    self.lbl_sc_status.setText("❌ Scan payload non valido")
                 return
 
         if self._capture_mode in ("scan", "gef", "struct", "data", "rebuild"):
@@ -511,11 +676,13 @@ class GdbControllerMixin:
         elif self._pending_wp_hit and (sc.startswith("New value =") or sc.startswith("Value =")):
             self._pending_wp_hit["val"] = sc.split("=", 1)[1].strip()
             self._var_access_events.append(self._pending_wp_hit)
-            QTreeWidgetItem(
+            wp_item = QTreeWidgetItem(
                 self.var_log_tree,
                 [str(len(self._var_access_events)), self._pending_wp_hit["var"], self._pending_wp_hit["val"], hex(self.current_rip or 0)],
             )
+            self._last_wp_log_item = wp_item
             self._pending_wp_hit = None
+            self._request_gdb_state()
 
         if sc:
             self._log_gdb(sc)
@@ -531,13 +698,23 @@ class GdbControllerMixin:
             title = pl.get("title", "GEF")
             self.gef_output.setPlainText(f"{title}\n" + "\n".join(str(x) for x in lines))
         elif mode == "struct" and pl.get("ok"):
-            st = self.struct_mgr.get(str(pl.get("name", "")))
-            if st:
-                self._render_struct_rows(st, bytes.fromhex(pl.get("hex", "")), int(pl.get("addr", 0)))
+            expected_st = getattr(self, "_pending_struct_name", None)
+            got_name = str(pl.get("name", ""))
+            if expected_st and got_name == expected_st:
+                self._pending_struct_name = None
+                st = self.struct_mgr.get(got_name)
+                if st:
+                    try:
+                        self._render_struct_rows(st, bytes.fromhex(pl.get("hex", "")), int(pl.get("addr", 0)))
+                    except ValueError:
+                        pass
         elif mode == "data" and pl.get("ok") and self._active_data_inspector:
             st_a, dlg = self._active_data_inspector
             if int(pl.get("st_addr", -1)) == st_a:
-                raw = bytes.fromhex(pl.get("hex", ""))
+                try:
+                    raw = bytes.fromhex(pl.get("hex", ""))
+                except ValueError:
+                    return
                 ds = self.static_prog.data_symbols_by_addr.get(st_a) if self.static_prog else None
                 orig = ds.orig_name if ds else f"DAT_{st_a:x}"
                 rep = build_data_inspector_report(
@@ -554,15 +731,33 @@ class GdbControllerMixin:
                     prog=self.static_prog,
                     project_db=self.project_db,
                     source_label="⚡ RAM LIVE (GDB)",
+                    tr=self.tr,
                 )
-                dlg.update_report(rep)
+                try:
+                    dlg.update_report(rep)
+                except RuntimeError:
+                    self._active_data_inspector = None
         elif mode == "rebuild" and pl.get("ok") and self.binary_path:
-            out_p = str(pl.get("out_path", ""))
-            sec_dumps = [(d["name"], int(d["file_offset"]), bytes.fromhex(d["hex"])) for d in pl.get("dumps", []) if "hex" in d]
+            # Sicurezza: usa ESCLUSIVAMENTE il percorso scelto dall'utente via QFileDialog (mai pl["out_path"]!)
+            out_p = getattr(self, "_pending_rebuild_out_path", None)
+            self._pending_rebuild_out_path = None
+            if not out_p:
+                return
+            try:
+                sec_dumps = [(d["name"], int(d["file_offset"]), bytes.fromhex(d["hex"])) for d in pl.get("dumps", []) if "hex" in d]
+            except (ValueError, KeyError, TypeError):
+                return
             ok, msg, _ = UnpackerEngine.rebuild_unpacked_binary(self.binary_path, out_p, sec_dumps)
             QMessageBox.information(self, "Unpacker", msg)
 
     def _render_gdb_state(self) -> None:
+        # 0. VMMAP prima di RIP: aggiorna pie_base / runtime_base_delta PRIMA di normalizzare $rip!
+        vmmap_lines = self._state_buf["vmmap"]
+        if self.addr_mapper and vmmap_lines:
+            detected_base = extract_pie_base_from_vmmap(vmmap_lines, self.binary_path or "", self.binary_name or "")
+            if detected_base is not None:
+                self.addr_mapper.set_pie_base(detected_base)
+
         # 1. RIP
         for ln in self._state_buf["rip"]:
             m = re.search(r"0x[0-9a-fA-F]+", ln)
@@ -577,6 +772,14 @@ class GdbControllerMixin:
                 self.lbl_rip.setText(f"▶ $rip = {hex(rt_rip)}")
                 self.disasm_view.disasm_model.update_markers(rip_addr=st_rip)
                 self.disasm_view.jump_to_address(st_rip, push_history=False)
+                last_wp = getattr(self, "_last_wp_log_item", None)
+                if last_wp is not None:
+                    try:
+                        if last_wp.text(3) in ("0x0", ""):
+                            last_wp.setText(3, hex(rt_rip))
+                    except RuntimeError:
+                        pass
+                    self._last_wp_log_item = None
                 break
 
         # 2. Registri + EFLAGS
@@ -614,9 +817,9 @@ class GdbControllerMixin:
                 QTreeWidgetItem(self.bt_tree, [f"#{m.group(1)}", m.group(2) or "", m.group(3)])
 
         self.vmmap_tree.clear()
-        for ln in self._state_buf["vmmap"]:
-            parts = ln.split()
-            if len(parts) >= 4 and parts[0].startswith("0x") and parts[1].startswith("0x"):
-                obj = parts[5] if len(parts) >= 6 else (parts[4] if len(parts) >= 5 else "")
-                QTreeWidgetItem(self.vmmap_tree, [parts[0], parts[1], parts[2], parts[4] if len(parts) >= 5 else "", obj])
+        for ln in vmmap_lines:
+            parsed = parse_vmmap_line(ln)
+            if parsed:
+                start_s, end_s, size_s, _off_s, perms, obj = parsed
+                QTreeWidgetItem(self.vmmap_tree, [start_s, end_s, size_s, perms, obj])
 

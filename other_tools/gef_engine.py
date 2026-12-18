@@ -211,7 +211,14 @@ class GefEngine:
         return "\n".join(lines)
 
     @classmethod
-    def build_gdb_telescope_command(cls, expr: str = "$rsp", count: int = 12, depth: int = 4) -> str:
+    def build_gdb_telescope_command(
+        cls,
+        expr: str = "$rsp",
+        count: int = 12,
+        depth: int = 4,
+        marker_start: Optional[str] = None,
+        marker_end: Optional[str] = None,
+    ) -> str:
         """Costruisce comando GDB Python per dereferenziare una catena di puntatori (stile GEF `telescope`)."""
         cnt = max(1, min(int(count), 64))
         dep = max(1, min(int(depth), 6))
@@ -261,12 +268,16 @@ else:
             cur_addr = val
         line_str = f'+0x{{i*ptr_sz:02x}} | ' + ' ──▸ '.join(chain) + (f'  {{note}}' if note else '')
         lines.append(line_str)
-    _out = {{'ok': True, 'action': 'telescope', 'title': f'🔭 Telescope @ {expr} ({{hex(base)}})', 'lines': lines}}
+    _out = {{'ok': True, 'action': 'telescope', 'title': '🔭 Telescope @ ' + {expr!r} + f' ({{hex(base)}})', 'lines': lines}}
 """
-        return GdbMIParser.build_python_json_command(cls.MARKER_START, cls.MARKER_END, py_body)
+        return GdbMIParser.build_python_json_command(marker_start or cls.MARKER_START, marker_end or cls.MARKER_END, py_body)
 
     @classmethod
-    def build_gdb_canary_command(cls) -> str:
+    def build_gdb_canary_command(
+        cls,
+        marker_start: Optional[str] = None,
+        marker_end: Optional[str] = None,
+    ) -> str:
         """Legge il Stack Canary live da TLS (fs:0x28 su x86-64 / gs:0x14 su x86)."""
         py_body = """
 import gdb, struct
@@ -298,10 +309,15 @@ else:
         lines.append(f'Impossibile leggere TLS canary: {_ce}')
     _out = {'ok': True, 'action': 'canary', 'title': '🐤 Stack Canary Live (TLS)', 'lines': lines}
 """
-        return GdbMIParser.build_python_json_command(cls.MARKER_START, cls.MARKER_END, py_body)
+        return GdbMIParser.build_python_json_command(marker_start or cls.MARKER_START, marker_end or cls.MARKER_END, py_body)
 
     @classmethod
-    def build_gdb_got_command(cls, got_entries: List[Tuple[str, int]]) -> str:
+    def build_gdb_got_command(
+        cls,
+        got_entries: List[Tuple[str, int]],
+        marker_start: Optional[str] = None,
+        marker_end: Optional[str] = None,
+    ) -> str:
         """Legge gli indirizzi risolti a runtime nella GOT (stile comando `got` di GEF)."""
         import json as _json
 
@@ -334,10 +350,14 @@ else:
         lines.append('Nessuna voce GOT/IAT disponibile per questo binario.')
     _out = {{'ok': True, 'action': 'got', 'title': f'📋 GOT / IAT Live ({{len(lines)}} voci)', 'lines': lines}}
 """
-        return GdbMIParser.build_python_json_command(cls.MARKER_START, cls.MARKER_END, py_body)
+        return GdbMIParser.build_python_json_command(marker_start or cls.MARKER_START, marker_end or cls.MARKER_END, py_body)
 
     @classmethod
-    def build_gdb_heap_command(cls) -> str:
+    def build_gdb_heap_command(
+        cls,
+        marker_start: Optional[str] = None,
+        marker_end: Optional[str] = None,
+    ) -> str:
         """Ispeziona la regione [heap] e i primi chunk glibc malloc (stile `heap chunks` di bata24/gef)."""
         py_body = """
 import gdb, os, struct
@@ -384,4 +404,4 @@ else:
             cur += chunk_sz
     _out = {'ok': True, 'action': 'heap', 'title': '📦 Heap Chunks (glibc)', 'lines': lines}
 """
-        return GdbMIParser.build_python_json_command(cls.MARKER_START, cls.MARKER_END, py_body)
+        return GdbMIParser.build_python_json_command(marker_start or cls.MARKER_START, marker_end or cls.MARKER_END, py_body)

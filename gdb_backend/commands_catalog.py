@@ -1,5 +1,13 @@
-import tkinter as tk
-from tkinter import ttk
+from __future__ import annotations
+
+try:
+    import tkinter as tk
+    from tkinter import ttk
+except ImportError:
+    tk = None  # type: ignore[assignment]
+    ttk = None  # type: ignore[assignment]
+
+_TkToplevel = tk.Toplevel if tk is not None else object
 
 COMMANDS_REFERENCE = [
     ("CONTROLLO ESECUZIONE", [
@@ -26,7 +34,7 @@ COMMANDS_REFERENCE = [
 ]
 
 
-class CommandsDialog(tk.Toplevel):
+class CommandsDialog(_TkToplevel):
     def __init__(self, parent: tk.Tk, insert_callback=None, theme_name: str = "dark", tr=None):
         super().__init__(parent)
         from other_tools.theme_palette import get_palette

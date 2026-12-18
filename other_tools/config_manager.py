@@ -1,9 +1,19 @@
+from __future__ import annotations
+
 import json
 import os
 import shutil
-import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+try:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+except ImportError:
+    tk = None  # type: ignore[assignment]
+    filedialog = None  # type: ignore[assignment]
+    messagebox = None  # type: ignore[assignment]
+    ttk = None  # type: ignore[assignment]
+
+_TkToplevel = tk.Toplevel if tk is not None else object
 
 from ghidra_backend.decompiler import GhidraDecompiler
 from .i18n import LANGUAGES, Translator
@@ -81,7 +91,7 @@ class ConfigManager:
             self.save()
 
 
-class SettingsDialog(tk.Toplevel):
+class SettingsDialog(_TkToplevel):
     """Finestra grafica per modificare tema, lingua (20 lingue), percorsi e opzioni."""
 
     def __init__(self, parent: tk.Tk, config_mgr: ConfigManager, on_save_callback):

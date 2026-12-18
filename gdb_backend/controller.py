@@ -2,6 +2,7 @@ import errno
 import os
 import pty
 import queue
+import re
 import select
 import shutil
 import signal
@@ -19,6 +20,33 @@ class GdbController:
     """
 
     M_EOF_SENTINEL = "===GUI_GDB_EOF==="
+    MAX_GDB_LINE_BYTES = 4 * 1024 * 1024  # 4 MB max per singola riga (anti-OOM)
+    SAFE_GDB_BASE_ARGS = (
+        "gdb",
+        "-q",
+        "-nx",
+        "-iex", "set debuginfod enabled off",
+        "-iex", "set auto-load off",
+        "-iex", "set auto-load safe-path /nonexistent",
+        "-iex", "set startup-with-shell off",
+    )
+    SENSITIVE_INFERIOR_ENV_VARS = (
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "GPG_AGENT_INFO",
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "GITLAB_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "NPM_TOKEN",
+        "PYPI_TOKEN",
+        "DOCKER_AUTH_CONFIG",
+    )
 
     def __init__(self, gdb_queue: queue.Queue, prog_io_queue: queue.Queue):
         self.proc = None
@@ -46,8 +74,9 @@ class GdbController:
             env["LANG"] = "C"
 
             # Pipe binarie non bufferizzate per compatibilità totale con select()
+            abs_bin = os.path.abspath(binary_path)
             self.proc = subprocess.Popen(
-                ["gdb", "-q", "-nx", "-iex", "set debuginfod enabled off", binary_path],
+                [*self.SAFE_GDB_BASE_ARGS, abs_bin],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -63,9 +92,19 @@ class GdbController:
                 "set style enabled off",
                 "set disassembly-flavor intel",
                 "set print pretty on",
+                "set follow-fork-mode parent",
+                "set detach-on-fork on",
                 f"set inferior-tty {self.pty_name}",
             ]
-            clean_dirs = [d for d in (extra_lib_dirs or []) if d and os.path.isdir(d)]
+            # Rimuove token/agenti sensibili dall'ambiente del programma debuggato (isolamento analista)
+            for secret_var in self.SENSITIVE_INFERIOR_ENV_VARS:
+                if secret_var in os.environ:
+                    init_cmds.append(f"unset environment {secret_var}")
+            clean_dirs = [
+                re.sub(r"[\r\n\x00]", "", os.path.abspath(d))
+                for d in (extra_lib_dirs or [])
+                if d and os.path.isdir(d)
+            ]
             if clean_dirs:
                 joined = ":".join(clean_dirs)
                 # Imposta LD_LIBRARY_PATH SOLO sul programma debuggato (non su GDB stesso, evitando crash con libc custom!)
@@ -115,7 +154,7 @@ class GdbController:
             env["LANG"] = "C"
 
             self.proc = subprocess.Popen(
-                ["gdb", "-q", "-nx", "-iex", "set debuginfod enabled off"],
+                [*self.SAFE_GDB_BASE_ARGS],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -126,7 +165,7 @@ class GdbController:
             threading.Thread(target=self._io_loop, daemon=True, name="GDB-Proton-Reader").start()
 
             arch = "i386:x86-64" if is_64bit else "i386"
-            abs_bin = os.path.abspath(binary_path)
+            abs_bin = re.sub(r"[\r\n\x00]", "", os.path.abspath(binary_path)).replace("\\", "\\\\").replace('"', '\\"')
             for cmd in (
                 "set pagination off",
                 "set confirm off",
@@ -161,7 +200,7 @@ class GdbController:
         """Collega GDB direttamente a un server remoto (es. Windows gdbserver.exe, VM o QEMU) senza Wine."""
         if shutil.which("gdb") is None:
             return False, "GDB non trovato. Installa con: sudo dnf install gdb"
-        target = (host_port or "").strip()
+        target = re.sub(r"[\r\n;\x00]", "", (host_port or "").strip())
         if not target or ":" not in target:
             return False, "Specifica un target nel formato host:porta (es. 192.168.1.50:1234)."
 
@@ -174,7 +213,7 @@ class GdbController:
             env["LC_ALL"] = "C"
             env["LANG"] = "C"
             self.proc = subprocess.Popen(
-                ["gdb", "-q", "-nx", "-iex", "set debuginfod enabled off"],
+                [*self.SAFE_GDB_BASE_ARGS],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -185,7 +224,7 @@ class GdbController:
             threading.Thread(target=self._io_loop, daemon=True, name="GDB-Remote-Reader").start()
 
             arch = "i386:x86-64" if is_64bit else "i386"
-            abs_bin = os.path.abspath(binary_path)
+            abs_bin = re.sub(r"[\r\n\x00]", "", os.path.abspath(binary_path)).replace("\\", "\\\\").replace('"', '\\"')
             for cmd in (
                 "set pagination off",
                 "set confirm off",
@@ -206,6 +245,21 @@ class GdbController:
         except Exception as exc:
             self.stop_session()
             return False, f"Impossibile collegare GDB a {target}: {exc}"
+
+    @staticmethod
+    def _safe_queue_put(q: queue.Queue, item: str) -> None:
+        """Inserisce nella coda senza mai bloccare né causare OOM se un malware fa flood su stdout."""
+        try:
+            q.put_nowait(item)
+        except queue.Full:
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                q.put_nowait(item)
+            except queue.Full:
+                pass
 
     def _io_loop(self):
         gdb_fd = self.proc.stdout.fileno()
@@ -232,19 +286,22 @@ class GdbController:
                         self.alive = False
                         if was_alive:
                             if gdb_buf:
-                                self.gdb_queue.put(gdb_buf.decode("utf-8", errors="replace") + "\n")
-                            self.gdb_queue.put(f"{self.M_EOF_SENTINEL}\n")
+                                self._safe_queue_put(self.gdb_queue, gdb_buf.decode("utf-8", errors="replace") + "\n")
+                            self._safe_queue_put(self.gdb_queue, f"{self.M_EOF_SENTINEL}\n")
                         break
                     gdb_buf += chunk
                     while b"\n" in gdb_buf:
                         line_bytes, gdb_buf = gdb_buf.split(b"\n", 1)
-                        self.gdb_queue.put(line_bytes.decode("utf-8", errors="replace") + "\n")
+                        self._safe_queue_put(self.gdb_queue, line_bytes.decode("utf-8", errors="replace") + "\n")
+                    if len(gdb_buf) > self.MAX_GDB_LINE_BYTES:
+                        self._safe_queue_put(self.gdb_queue, gdb_buf[:65536].decode("utf-8", errors="replace") + " [TRUNCATED]\n")
+                        gdb_buf = b""
 
                 elif fd == self.pty_master:
                     try:
                         p_chunk = os.read(self.pty_master, 4096)
                         if p_chunk:
-                            self.prog_io_queue.put(p_chunk.decode("utf-8", errors="replace"))
+                            self._safe_queue_put(self.prog_io_queue, p_chunk.decode("utf-8", errors="replace"))
                     except OSError as exc:
                         if exc.errno != errno.EIO:
                             pass

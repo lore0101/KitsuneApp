@@ -155,30 +155,80 @@ def build_elevated_command(plan: QtInstallPlan, which_fn=shutil.which) -> tuple[
     )
 
 
+def _prompt_qt6_cli(plan: QtInstallPlan, is_it: bool) -> str:
+    """Fallback testuale pulito quando tkinter o il display grafico non sono disponibili."""
+    print()
+    if is_it:
+        print("🦊 Kitsune richiede Qt 6 (PySide6) — interfaccia grafica principale.")
+        print(f"   Sistema rilevato : {plan.distro_label}")
+        if plan.needs_root:
+            print("   Nota privilegi   : l'installazione di sistema richiede privilegi di root (sudo/pkexec).")
+        print(f"   Comando manuale  : {plan.manual_cmd}")
+    else:
+        print("🦊 Kitsune requires Qt 6 (PySide6) — primary graphical interface.")
+        print(f"   Detected system  : {plan.distro_label}")
+        if plan.needs_root:
+            print("   Root notice      : system installation requires root privileges (sudo/pkexec).")
+        print(f"   Manual command   : {plan.manual_cmd}")
+
+    if not sys.stdin or not sys.stdin.isatty():
+        return "exit"
+
+    prompt = "Installare Qt 6 (PySide6) ora? [s/N]: " if is_it else "Install Qt 6 (PySide6) now? [y/N]: "
+    try:
+        ans = input(prompt).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return "exit"
+    if ans not in ("s", "si", "sì", "y", "yes"):
+        return "exit"
+
+    cmd = list(plan.cmd)
+    if plan.needs_root and os.geteuid() != 0:
+        sudo = shutil.which("sudo")
+        if not sudo:
+            print(f"[!] sudo non trovato. Esegui manualmente: {plan.manual_cmd}")
+            return "exit"
+        cmd = [sudo] + cmd
+
+    try:
+        proc = subprocess.run(cmd)
+        if proc.returncode == 0 and is_qt6_available():
+            print("✅ Qt 6 (PySide6) installato con successo!" if is_it else "✅ Qt 6 (PySide6) installed successfully!")
+            return "installed"
+        print(f"❌ Installazione terminata con codice {proc.returncode}. Comando manuale: {plan.manual_cmd}")
+    except Exception as exc:
+        print(f"❌ Errore installazione Qt 6: {exc}")
+    return "exit"
+
+
 def prompt_qt6_install_if_missing(config=None, lang: str = "it", force_show: bool = False) -> str:
-    """Mostra il popup bloccante di raccomandazione e installazione Qt 6 prima di avviare Tkinter.
+    """Mostra il popup bloccante di raccomandazione e installazione Qt 6 prima di avviare l'app.
 
     Ritorna:
       - "installed"   : Qt 6 è stato installato con successo (rilancia/apri subito in Qt 6!)
-      - "continue_tk" : l'utente ha scelto di proseguire con Tkinter
       - "exit"        : l'utente ha chiuso/annullato l'avvio
     """
     if not force_show and is_qt6_available():
         return "installed"
 
-    import tkinter as tk
-    from tkinter import scrolledtext, ttk
-    from other_tools.theme_palette import get_palette
-
     plan = detect_os_qt6_plan()
     is_it = (lang or "it").lower().startswith("it")
+
+    try:
+        import tkinter as tk
+        from tkinter import scrolledtext, ttk
+        win = tk.Tk()
+    except Exception:
+        return _prompt_qt6_cli(plan, is_it)
+
+    from other_tools.theme_palette import get_palette
+
     theme_name = config.get("theme", "dark") if config is not None else "dark"
     p = get_palette(theme_name)
 
     result = {"action": "exit"}
     installing = {"active": False}
 
-    win = tk.Tk()
     win.title("🦊 Kitsune — Consigliato Qt 6 (PySide6)" if is_it else "🦊 Kitsune — Qt 6 (PySide6) Recommended")
     win.geometry("680x500")
     win.minsize(600, 440)
@@ -326,19 +376,6 @@ def prompt_qt6_install_if_missing(config=None, lang: str = "it", force_show: boo
         state=tk.DISABLED,
     )
     log_box.pack(fill=tk.BOTH, expand=True)
-
-    skip_var = tk.BooleanVar(value=False)
-    chk_skip = tk.Checkbutton(
-        body,
-        text="Non chiedere più all'avvio" if is_it else "Don't ask again on startup",
-        variable=skip_var,
-        bg=p["bg_app"],
-        fg=p["text_muted"],
-        selectcolor=p["bg_surface"],
-        activebackground=p["bg_app"],
-        activeforeground=p["text_main"],
-    )
-    chk_skip.pack(anchor="w", pady=(6, 0))
 
     def _append_log(txt: str):
         log_box.config(state=tk.NORMAL)

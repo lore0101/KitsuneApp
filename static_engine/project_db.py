@@ -4,10 +4,16 @@ import json
 import os
 import re
 import shutil
-import tkinter as tk
 from dataclasses import dataclass
 from pathlib import Path
-from tkinter import ttk
+try:
+    import tkinter as tk
+    from tkinter import ttk
+except ImportError:
+    tk = None  # type: ignore[assignment]
+    ttk = None  # type: ignore[assignment]
+
+_TkToplevel = tk.Toplevel if tk is not None else object
 
 from .addr_mapper import AddressMapper
 from .disassembler import InsnRecord, StaticProgram
@@ -139,7 +145,8 @@ class ProjectDB:
         self._backfill_patch_orig_bytes()
 
     def _safe_name(self) -> str:
-        return re.sub(r"[^a-zA-Z0-9._-]", "_", self.binary_name)
+        clean = re.sub(r"[^a-zA-Z0-9._-]", "_", self.binary_name or "")
+        return clean.replace("..", "_").strip(".") or "unnamed"
 
     def _project_file(self) -> Path | None:
         if not self.binary_name:
@@ -320,11 +327,19 @@ class ProjectDB:
             if isinstance(p_item, dict):
                 try:
                     st_a = int(str(p_item["addr"]), 16)
+                    p_hex = str(p_item["patch_hex"]).strip().lower()
+                    o_hex = str(p_item.get("orig_hex", "")).strip().lower()
+                    # Valida che siano byte hex validi (impedisce crash su file .kitsune corrotti/malevoli)
+                    if not p_hex:
+                        continue
+                    bytes.fromhex(p_hex)
+                    if o_hex:
+                        bytes.fromhex(o_hex)
                     self.patches.append(
                         PatchEntry(
                             static_addr=st_a,
-                            patch_hex=str(p_item["patch_hex"]).lower(),
-                            orig_hex=str(p_item.get("orig_hex", "")).lower(),
+                            patch_hex=p_hex,
+                            orig_hex=o_hex,
                             label=str(p_item.get("label", "patch")),
                             is_pie_rel=bool(p_item.get("is_pie_rel", self.mapper.is_pie)),
                             enabled=bool(p_item.get("enabled", True)),
@@ -341,10 +356,16 @@ class ProjectDB:
             if not isinstance(row, list) or len(row) < 4:
                 continue
             pos_key, hex_payload, label, is_pie_rel = row[0], row[1], row[2], bool(row[3])
-            orig_hex = str(row[4]).lower() if len(row) >= 5 and row[4] else ""
+            orig_hex = str(row[4]).strip().lower() if len(row) >= 5 and row[4] else ""
             enabled = bool(row[5]) if len(row) >= 6 else True
             try:
                 st_addr = int(str(pos_key).strip(), 16)
+                p_hex = str(hex_payload).strip().lower()
+                if not p_hex:
+                    continue
+                bytes.fromhex(p_hex)
+                if orig_hex:
+                    bytes.fromhex(orig_hex)
             except ValueError:
                 continue
             if st_addr in seen:
@@ -353,7 +374,7 @@ class ProjectDB:
             self.patches.append(
                 PatchEntry(
                     static_addr=st_addr,
-                    patch_hex=str(hex_payload).lower(),
+                    patch_hex=p_hex,
                     orig_hex=orig_hex,
                     label=str(label),
                     is_pie_rel=is_pie_rel,
@@ -613,7 +634,10 @@ class ProjectDB:
 
     def import_project_bundle(self, src_path: str | Path) -> dict:
         """Importa un bundle .kitsune ripristinando tutti i simboli, commenti, bookmark e patch."""
-        data = json.loads(Path(src_path).read_text(encoding="utf-8"))
+        p = Path(src_path)
+        if p.stat().st_size > 32 * 1024 * 1024:
+            raise ValueError("File .kitsune troppo grande (max 32 MB).")
+        data = json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("File .kitsune non valido.")
         self.clear()
@@ -995,7 +1019,7 @@ class ProjectDB:
         return out + trailing_nl
 
 
-class SmartRenameDialog(tk.Toplevel):
+class SmartRenameDialog(_TkToplevel):
     """
     Finestra contestuale rapida (stile IDA/Ghidra, scorciatoia 'N') che rileva tutti
     gli elementi rinominabili sulla riga corrente:

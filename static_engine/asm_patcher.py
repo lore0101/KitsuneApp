@@ -3,8 +3,15 @@ import re
 import shutil
 import subprocess
 import tempfile
-import tkinter as tk
-from tkinter import messagebox, ttk
+try:
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+except ImportError:
+    tk = None  # type: ignore[assignment]
+    messagebox = None  # type: ignore[assignment]
+    ttk = None  # type: ignore[assignment]
+
+_TkToplevel = tk.Toplevel if tk is not None else object
 
 
 class AsmPatcher:
@@ -99,6 +106,10 @@ class AsmPatcher:
         clean_insn = instruction.strip()
         if not clean_insn:
             return False, "Inserisci un'istruzione Assembly valida."
+        if len(clean_insn) > 256 or any(ch in clean_insn for ch in ("\n", "\r", "\x00")):
+            return False, "Istruzione non valida: consentita una sola riga Assembly (max 256 caratteri)."
+        if re.search(r"(?:^|;)\s*\.", clean_insn):
+            return False, "Direttive assembler (.incbin, .fill, .section, ecc.) non consentite per sicurezza."
 
         # Gestione esatta di salti condizionali, jmp e call (evita che GNU 'as' forzi 6 byte su salti corti da 2 byte)
         direct = cls._assemble_direct_branch(clean_insn, addr_int, orig_size)
@@ -109,62 +120,72 @@ class AsmPatcher:
         if not ok:
             return False, msg
 
-        with tempfile.TemporaryDirectory(prefix="asm_patch_") as tmp_dir:
-            src_path = os.path.join(tmp_dir, "patch.s")
-            obj_path = os.path.join(tmp_dir, "patch.o")
-            elf_path = os.path.join(tmp_dir, "patch.elf")
-            bin_path = os.path.join(tmp_dir, "patch.bin")
+        try:
+            with tempfile.TemporaryDirectory(prefix="asm_patch_") as tmp_dir:
+                src_path = os.path.join(tmp_dir, "patch.s")
+                obj_path = os.path.join(tmp_dir, "patch.o")
+                elf_path = os.path.join(tmp_dir, "patch.elf")
+                bin_path = os.path.join(tmp_dir, "patch.bin")
 
-            asm_source = (
-                ".intel_syntax noprefix\n"
-                ".text\n"
-                ".globl _start\n"
-                "_start:\n"
-                f"    {clean_insn}\n"
-            )
-            with open(src_path, "w", encoding="utf-8") as f:
-                f.write(asm_source)
+                asm_source = (
+                    ".intel_syntax noprefix\n"
+                    ".text\n"
+                    ".globl _start\n"
+                    "_start:\n"
+                    f"    {clean_insn}\n"
+                )
+                with open(src_path, "w", encoding="utf-8") as f:
+                    f.write(asm_source)
 
-            proc_as = subprocess.run(["as", "--64", "--fatal-warnings", "-o", obj_path, src_path], capture_output=True, text=True)
-            if proc_as.returncode != 0:
-                err = "\n".join(proc_as.stderr.splitlines()[:4])
-                return False, f"Errore sintassi Assembly:\n{err}"
-
-            # Linka in ELF (NON --oformat=binary!) per risolvere eventuali salti/call senza aggiungere zeri.
-            # Se il linking fallisce (simbolo inesistente o salto fuori range ±2GB), blocca subito invece di emettere E9 00 00 00 00!
-            target_for_objcopy = obj_path
-            if shutil.which("ld"):
-                link_base = addr_int if addr_int else 0x400000
-                proc_ld = subprocess.run(
-                    ["ld", "-Ttext", hex(link_base), "-e", "_start", "-o", elf_path, obj_path],
+                proc_as = subprocess.run(
+                    ["as", "--64", "--fatal-warnings", "-o", obj_path, src_path],
                     capture_output=True,
                     text=True,
+                    timeout=10,
                 )
-                if proc_ld.returncode != 0 or not os.path.isfile(elf_path):
-                    err = "\n".join(proc_ld.stderr.splitlines()[:4]) or "Rilocazione non risolta o fuori range."
-                    return False, f"Errore risoluzione indirizzo/simbolo:\n{err}"
-                target_for_objcopy = elf_path
+                if proc_as.returncode != 0:
+                    err = "\n".join(proc_as.stderr.splitlines()[:4])
+                    return False, f"Errore sintassi Assembly:\n{err}"
 
-            # Estrae SOLO i byte puri di .text
-            proc_oc = subprocess.run(
-                ["objcopy", "-O", "binary", "-j", ".text", target_for_objcopy, bin_path],
-                capture_output=True,
-                text=True,
-            )
-            if proc_oc.returncode != 0 or not os.path.isfile(bin_path):
-                return False, f"Errore estrazione byte:\n{proc_oc.stderr}"
+                # Linka in ELF (NON --oformat=binary!) per risolvere eventuali salti/call senza aggiungere zeri.
+                # Se il linking fallisce (simbolo inesistente o salto fuori range ±2GB), blocca subito invece di emettere E9 00 00 00 00!
+                target_for_objcopy = obj_path
+                if shutil.which("ld"):
+                    link_base = addr_int if addr_int else 0x400000
+                    proc_ld = subprocess.run(
+                        ["ld", "-Ttext", hex(link_base), "-e", "_start", "-o", elf_path, obj_path],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    if proc_ld.returncode != 0 or not os.path.isfile(elf_path):
+                        err = "\n".join(proc_ld.stderr.splitlines()[:4]) or "Rilocazione non risolta o fuori range."
+                        return False, f"Errore risoluzione indirizzo/simbolo:\n{err}"
+                    target_for_objcopy = elf_path
 
-            with open(bin_path, "rb") as f:
-                raw = list(f.read())
+                # Estrae SOLO i byte puri di .text
+                proc_oc = subprocess.run(
+                    ["objcopy", "-O", "binary", "-j", ".text", target_for_objcopy, bin_path],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if proc_oc.returncode != 0 or not os.path.isfile(bin_path):
+                    return False, f"Errore estrazione byte:\n{proc_oc.stderr}"
 
-            if not raw:
-                return False, "Nessun byte generato dall'istruzione."
-            if len(raw) > cls.MAX_X86_64_INSN_BYTES:
-                return False, f"Blocco sicurezza: generati {len(raw)} byte (max 15 per una singola istruzione)."
-            return True, raw
+                with open(bin_path, "rb") as f:
+                    raw = list(f.read())
+
+                if not raw:
+                    return False, "Nessun byte generato dall'istruzione."
+                if len(raw) > cls.MAX_X86_64_INSN_BYTES:
+                    return False, f"Blocco sicurezza: generati {len(raw)} byte (max 15 per una singola istruzione)."
+                return True, raw
+        except subprocess.TimeoutExpired:
+            return False, "Timeout assemblaggio istruzione (10s)."
 
 
-class InstructionPatchDialog(tk.Toplevel):
+class InstructionPatchDialog(_TkToplevel):
     """Finestra per modificare un'istruzione Assembly in RAM (es. and -> or, je -> jne, mov, nop)."""
 
     def __init__(

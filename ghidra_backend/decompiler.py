@@ -3,10 +3,18 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+
+def _sanitize_profile_id(profile_id: str) -> str:
+    """Sanitizza un profile_id prevenendo path traversal nella cache Ghidra."""
+    clean = re.sub(r"[^a-zA-Z0-9._-]", "_", (profile_id or "").strip())
+    clean = clean.replace("..", "_").strip(".")
+    return clean[:64] or "standard"
 
 
 @dataclass
@@ -263,9 +271,10 @@ class GhidraProfileManager:
             raw = json.loads(fp.read_text(encoding="utf-8"))
             if isinstance(raw, list):
                 for item in raw:
-                    pid = str(item.get("profile_id", "")).strip()
-                    if not pid:
+                    raw_pid = str(item.get("profile_id", "")).strip()
+                    if not raw_pid:
                         continue
+                    pid = _sanitize_profile_id(raw_pid)
                     self.profiles[pid] = GhidraProfile(
                         profile_id=pid,
                         name=str(item.get("name", pid)),
@@ -314,7 +323,8 @@ class GhidraProfileManager:
         return self.profiles["clean_ctf"]
 
     def upsert(self, profile: GhidraProfile) -> GhidraProfile:
-        pid = profile.profile_id.strip() or profile.name.strip().lower().replace(" ", "_")
+        raw_pid = profile.profile_id.strip() or profile.name.strip().lower().replace(" ", "_")
+        pid = _sanitize_profile_id(raw_pid)
         profile.profile_id = pid
         profile.builtin = pid in DEFAULT_GHIDRA_PROFILES
         self.profiles[pid] = profile
@@ -650,7 +660,7 @@ class GhidraDecompiler:
         profile_id: str = "standard",
     ) -> tuple[Path, str]:
         sha = cls.compute_binary_sha256(binary_path)
-        pid = (profile_id or "standard").strip()
+        pid = _sanitize_profile_id(profile_id)
         suffix = "" if pid == "standard" else f"_{pid}"
         return Path(cache_dir) / f"ghidra_cache_{sha[:16]}{suffix}.json", sha
 

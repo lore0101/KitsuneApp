@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
+import ast
 import io
+import operator
+import re
 import struct
 import sys
 import time
 import traceback
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 PYTHON_CONSOLE_SNIPPETS: Dict[str, str] = {
     "Lista Funzioni (Demangled)": (
@@ -275,3 +278,188 @@ def build_data_inspector_report(
         "does_not": does_not_lines,
         "access_rows": access_rows,
     }
+
+
+# =============================================================================
+# VALUTATORE SICURO ESPRESSIONI REVERSE ENGINEERING (AST, anti-DoS)
+# =============================================================================
+
+_MAX_RE_EXPR_LEN = 512
+_MAX_RE_AST_NODES = 64
+_MAX_RE_BIT_LENGTH = 4096
+
+
+def _rol32(val: int, n: int) -> int:
+    n &= 31
+    v = val & 0xFFFFFFFF
+    return ((v << n) | (v >> (32 - n))) & 0xFFFFFFFF
+
+
+def _ror32(val: int, n: int) -> int:
+    n &= 31
+    v = val & 0xFFFFFFFF
+    return ((v >> n) | (v << (32 - n))) & 0xFFFFFFFF
+
+
+def _rol64(val: int, n: int) -> int:
+    n &= 63
+    v = val & 0xFFFFFFFFFFFFFFFF
+    return ((v << n) | (v >> (64 - n))) & 0xFFFFFFFFFFFFFFFF
+
+
+def _ror64(val: int, n: int) -> int:
+    n &= 63
+    v = val & 0xFFFFFFFFFFFFFFFF
+    return ((v >> n) | (v << (64 - n))) & 0xFFFFFFFFFFFFFFFF
+
+
+def _bswap16(v: int) -> int:
+    return int.from_bytes((v & 0xFFFF).to_bytes(2, "big"), "little")
+
+
+def _bswap32(v: int) -> int:
+    return int.from_bytes((v & 0xFFFFFFFF).to_bytes(4, "big"), "little")
+
+
+def _bswap64(v: int) -> int:
+    return int.from_bytes((v & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "big"), "little")
+
+
+def _i32(v: int) -> int:
+    v &= 0xFFFFFFFF
+    return v - 0x100000000 if v >= 0x80000000 else v
+
+
+def _i64(v: int) -> int:
+    v &= 0xFFFFFFFFFFFFFFFF
+    return v - 0x10000000000000000 if v >= 0x8000000000000000 else v
+
+
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.FloorDiv: operator.floordiv,
+    ast.Div: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.BitAnd: operator.and_,
+    ast.BitOr: operator.or_,
+    ast.BitXor: operator.xor,
+    ast.LShift: operator.lshift,
+    ast.RShift: operator.rshift,
+    ast.Pow: operator.pow,
+}
+
+_SAFE_UNOPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+    ast.Invert: operator.invert,
+}
+
+_SAFE_FUNCS: Dict[str, Callable[..., Any]] = {
+    "rol32": _rol32,
+    "ror32": _ror32,
+    "rol64": _rol64,
+    "ror64": _ror64,
+    "bswap16": _bswap16,
+    "bswap32": _bswap32,
+    "bswap64": _bswap64,
+    "u32": lambda x: int(x) & 0xFFFFFFFF,
+    "u64": lambda x: int(x) & 0xFFFFFFFFFFFFFFFF,
+    "i32": _i32,
+    "i64": _i64,
+    "abs": abs,
+    "ord": ord,
+    "len": len,
+}
+
+
+def safe_eval_re_expression(expr: str, regs: Optional[Dict[str, Any]] = None) -> int:
+    """Valuta in modo sicuro un'espressione aritmetica/bitwise RE con limiti anti-DoS."""
+    raw = (expr or "").strip()
+    if not raw:
+        raise ValueError("Espressione vuota")
+    if len(raw) > _MAX_RE_EXPR_LEN:
+        raise ValueError(f"Espressione troppo lunga (max {_MAX_RE_EXPR_LEN} caratteri)")
+
+    cleaned = re.sub(r"\$([a-zA-Z_][a-zA-Z0-9_]*)", r"\1", raw)
+    reg_env: Dict[str, int] = {}
+    if regs:
+        for k, v in regs.items():
+            try:
+                reg_env[k.lower().lstrip("$")] = int(v, 16) if isinstance(v, str) else int(v)
+            except (ValueError, TypeError):
+                pass
+
+    tree = ast.parse(cleaned, mode="eval")
+    if sum(1 for _ in ast.walk(tree)) > _MAX_RE_AST_NODES:
+        raise ValueError(f"Espressione troppo complessa (max {_MAX_RE_AST_NODES} nodi AST)")
+
+    def _check_int_bounds(val: int) -> int:
+        if val.bit_length() > _MAX_RE_BIT_LENGTH:
+            raise ValueError(f"Valore intero oltre il limite di sicurezza ({_MAX_RE_BIT_LENGTH} bit)")
+        return val
+
+    def _eval(node: ast.AST) -> Any:
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, bool):
+                raise ValueError(f"Costante non supportata: {node.value!r}")
+            if isinstance(node.value, int):
+                return _check_int_bounds(node.value)
+            if isinstance(node.value, str):
+                if len(node.value) > 64:
+                    raise ValueError("Costante stringa troppo lunga")
+                return node.value
+            raise ValueError(f"Costante non supportata: {node.value!r}")
+        if isinstance(node, ast.Name):
+            key = node.id.lower()
+            if key in reg_env:
+                return _check_int_bounds(reg_env[key])
+            raise ValueError(f"Simbolo/registro sconosciuto: {node.id}")
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+            lv, rv = int(_eval(node.left)), int(_eval(node.right))
+            op = node.op
+            if isinstance(op, ast.LShift):
+                if rv < 0 or rv > 256:
+                    raise ValueError("Shift sinistro fuori intervallo (0..256)")
+                if lv != 0 and lv.bit_length() + rv > _MAX_RE_BIT_LENGTH:
+                    raise ValueError("Risultato shift troppo grande")
+            elif isinstance(op, ast.RShift):
+                if rv < 0 or rv > _MAX_RE_BIT_LENGTH:
+                    raise ValueError("Shift destro fuori intervallo")
+            elif isinstance(op, ast.Pow):
+                if rv < 0 or rv > 128:
+                    raise ValueError("Esponente fuori intervallo (0..128)")
+                if abs(lv) > 1 and lv.bit_length() * rv > _MAX_RE_BIT_LENGTH:
+                    raise ValueError("Potenza oltre il limite di sicurezza")
+            elif isinstance(op, ast.Mult):
+                if lv != 0 and rv != 0 and lv.bit_length() + rv.bit_length() > _MAX_RE_BIT_LENGTH:
+                    raise ValueError("Moltiplicazione oltre il limite di sicurezza")
+            elif isinstance(op, (ast.FloorDiv, ast.Div, ast.Mod)) and rv == 0:
+                raise ValueError("Divisione per zero")
+            try:
+                out = _SAFE_BINOPS[type(op)](lv, rv)
+            except (ZeroDivisionError, OverflowError) as exc:
+                raise ValueError(f"Errore aritmetico: {exc}") from exc
+            return _check_int_bounds(int(out))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNOPS:
+            return _check_int_bounds(int(_SAFE_UNOPS[type(node.op)](int(_eval(node.operand)))))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.keywords:
+                raise ValueError("Argomenti keyword non supportati")
+            fn = _SAFE_FUNCS.get(node.func.id.lower())
+            if fn is None:
+                raise ValueError(f"Funzione non consentita: {node.func.id}")
+            args = [_eval(a) for a in node.args]
+            res_fn = fn(*args)
+            return _check_int_bounds(res_fn) if isinstance(res_fn, int) else res_fn
+        raise ValueError("Costrutto non supportato nell'espressione")
+
+    res = _eval(tree)
+    if isinstance(res, str):
+        if len(res) == 1:
+            return ord(res)
+        return int.from_bytes(res.encode("latin-1", errors="replace")[:8], "little")
+    return _check_int_bounds(int(res))

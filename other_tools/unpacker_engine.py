@@ -326,6 +326,8 @@ class UnpackerEngine:
         cls,
         regions: List[Tuple[str, int, int, int]],
         out_path: str,
+        marker_start: Optional[str] = None,
+        marker_end: Optional[str] = None,
     ) -> str:
         """
         Legge dalla RAM live di GDB tutte le sezioni specificate e restituisce i byte
@@ -358,7 +360,11 @@ else:
             continue
     _out = {{'ok': True, 'out_path': {abs_out!r}, 'oep': oep, 'dumps': dumps}}
 """
-        return GdbMIParser.build_python_json_command(cls.MARKER_REBUILD_START, cls.MARKER_REBUILD_END, py_body)
+        return GdbMIParser.build_python_json_command(
+            marker_start or cls.MARKER_REBUILD_START,
+            marker_end or cls.MARKER_REBUILD_END,
+            py_body,
+        )
 
     @classmethod
     def rebuild_unpacked_binary(
@@ -380,12 +386,15 @@ else:
 
         try:
             buf = bytearray(src.read_bytes())
+            max_rebuild_size = max(len(buf) + 64 * 1024 * 1024, 128 * 1024 * 1024)
             total_written = 0
             applied_names: List[str] = []
             for sname, foff, raw in section_dumps:
                 if foff < 0 or not raw:
                     continue
                 end = foff + len(raw)
+                if end > max_rebuild_size:
+                    continue
                 if end > len(buf):
                     buf.extend(b"\x00" * (end - len(buf)))
                 buf[foff:end] = raw

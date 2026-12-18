@@ -7,8 +7,7 @@
 
 from __future__ import annotations
 
-import ast
-import operator
+import html
 import re
 import struct
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -34,148 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from other_tools.theme_palette import get_mono_font_family
-
-
-# =============================================================================
-# VALUTATORE SICURO ESPRESSIONI REVERSE ENGINEERING (AST)
-# =============================================================================
-
-def _rol32(val: int, n: int) -> int:
-    n &= 31
-    v = val & 0xFFFFFFFF
-    return ((v << n) | (v >> (32 - n))) & 0xFFFFFFFF
-
-
-def _ror32(val: int, n: int) -> int:
-    n &= 31
-    v = val & 0xFFFFFFFF
-    return ((v >> n) | (v << (32 - n))) & 0xFFFFFFFF
-
-
-def _rol64(val: int, n: int) -> int:
-    n &= 63
-    v = val & 0xFFFFFFFFFFFFFFFF
-    return ((v << n) | (v >> (64 - n))) & 0xFFFFFFFFFFFFFFFF
-
-
-def _ror64(val: int, n: int) -> int:
-    n &= 63
-    v = val & 0xFFFFFFFFFFFFFFFF
-    return ((v >> n) | (v << (64 - n))) & 0xFFFFFFFFFFFFFFFF
-
-
-def _bswap16(v: int) -> int:
-    return int.from_bytes((v & 0xFFFF).to_bytes(2, "big"), "little")
-
-
-def _bswap32(v: int) -> int:
-    return int.from_bytes((v & 0xFFFFFFFF).to_bytes(4, "big"), "little")
-
-
-def _bswap64(v: int) -> int:
-    return int.from_bytes((v & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "big"), "little")
-
-
-def _i32(v: int) -> int:
-    v &= 0xFFFFFFFF
-    return v - 0x100000000 if v >= 0x80000000 else v
-
-
-def _i64(v: int) -> int:
-    v &= 0xFFFFFFFFFFFFFFFF
-    return v - 0x10000000000000000 if v >= 0x8000000000000000 else v
-
-
-_SAFE_BINOPS = {
-    ast.Add: operator.add,
-    ast.Sub: operator.sub,
-    ast.Mult: operator.mul,
-    ast.FloorDiv: operator.floordiv,
-    ast.Div: operator.floordiv,
-    ast.Mod: operator.mod,
-    ast.BitAnd: operator.and_,
-    ast.BitOr: operator.or_,
-    ast.BitXor: operator.xor,
-    ast.LShift: operator.lshift,
-    ast.RShift: operator.rshift,
-    ast.Pow: operator.pow,
-}
-
-_SAFE_UNOPS = {
-    ast.UAdd: operator.pos,
-    ast.USub: operator.neg,
-    ast.Invert: operator.invert,
-}
-
-_SAFE_FUNCS: Dict[str, Callable[..., Any]] = {
-    "rol32": _rol32,
-    "ror32": _ror32,
-    "rol64": _rol64,
-    "ror64": _ror64,
-    "bswap16": _bswap16,
-    "bswap32": _bswap32,
-    "bswap64": _bswap64,
-    "u32": lambda x: int(x) & 0xFFFFFFFF,
-    "u64": lambda x: int(x) & 0xFFFFFFFFFFFFFFFF,
-    "i32": _i32,
-    "i64": _i64,
-    "abs": abs,
-    "ord": ord,
-    "len": len,
-}
-
-
-def safe_eval_re_expression(expr: str, regs: Optional[Dict[str, int]] = None) -> int:
-    """Valuta in modo sicuro un'espressione aritmetica/bitwise RE (supporta $rax, 0x.., XOR, ROL/ROR, BSWAP)."""
-    raw = (expr or "").strip()
-    if not raw:
-        raise ValueError("Espressione vuota")
-
-    # Sostituisce $reg con reg (es. $rax -> rax) per il parser Python AST
-    cleaned = re.sub(r"\$([a-zA-Z_][a-zA-Z0-9_]*)", r"\1", raw)
-    reg_env: Dict[str, int] = {}
-    if regs:
-        for k, v in regs.items():
-            try:
-                reg_env[k.lower().lstrip("$")] = int(v, 16) if isinstance(v, str) else int(v)
-            except (ValueError, TypeError):
-                pass
-
-    tree = ast.parse(cleaned, mode="eval")
-
-    def _eval(node: ast.AST) -> Any:
-        if isinstance(node, ast.Expression):
-            return _eval(node.body)
-        if isinstance(node, ast.Constant):
-            if isinstance(node.value, (int, str)):
-                return node.value
-            raise ValueError(f"Costante non supportata: {node.value!r}")
-        if isinstance(node, ast.Name):
-            key = node.id.lower()
-            if key in reg_env:
-                return reg_env[key]
-            raise ValueError(f"Simbolo/registro sconosciuto: {node.id}")
-        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
-            lv, rv = int(_eval(node.left)), int(_eval(node.right))
-            if isinstance(node.op, ast.Pow) and abs(rv) > 128:
-                raise ValueError("Esponente troppo grande")
-            return _SAFE_BINOPS[type(node.op)](lv, rv)
-        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNOPS:
-            return _SAFE_UNOPS[type(node.op)](int(_eval(node.operand)))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            fn = _SAFE_FUNCS.get(node.func.id.lower())
-            if fn is None:
-                raise ValueError(f"Funzione non consentita: {node.func.id}")
-            args = [_eval(a) for a in node.args]
-            return fn(*args)
-        raise ValueError("Costrutto non supportato nell'espressione")
-
-    res = _eval(tree)
-    if isinstance(res, str):
-        if len(res) == 1:
-            return ord(res)
-        return int.from_bytes(res.encode("latin-1", errors="replace")[:8], "little")
-    return int(res)
+from other_tools.tools_core import safe_eval_re_expression
 
 
 # =============================================================================
@@ -194,7 +52,7 @@ class MissingLibsQtDialog(QDialog):
 
         lay = QVBoxLayout(self)
         intro = QLabel(
-            f"Il binario <b>{binary_name}</b> richiede le seguenti librerie condivise (.so) non trovate nel sistema.\n"
+            f"Il binario <b>{html.escape(str(binary_name))}</b> richiede le seguenti librerie condivise (.so) non trovate nel sistema.\n"
             "Puoi selezionare i file .so locali (es. libc.so.6 / ld-linux da una CTF) oppure continuare in sola analisi statica."
         )
         intro.setWordWrap(True)

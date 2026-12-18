@@ -178,14 +178,17 @@ class AnalysisControllerMixin:
     def _toggle_bp_at(self, st_addr: int) -> None:
         if st_addr in self._bp_addrs:
             self._bp_addrs.discard(st_addr)
+            self.project_db.breakpoints_static.discard(st_addr)
             if self.gdb.alive and self.addr_mapper:
                 rt = self.addr_mapper.static_to_runtime(st_addr)
                 self.gdb.send_raw(f"clear *{hex(rt)}")
         else:
             self._bp_addrs.add(st_addr)
+            self.project_db.breakpoints_static.add(st_addr)
             if self.gdb.alive and self.addr_mapper:
                 rt = self.addr_mapper.static_to_runtime(st_addr)
                 self.gdb.send_raw(f"break *{hex(rt)}")
+        self.project_db.save()
         self.disasm_view.disasm_model.update_markers(bp_addrs=self._bp_addrs)
         if self.gdb.alive:
             self._request_gdb_state()
@@ -335,6 +338,7 @@ class AnalysisControllerMixin:
             prog=self.static_prog,
             project_db=self.project_db,
             source_label="OFFLINE (ELF/PE)",
+            tr=self.tr,
         )
         dlg = DataInspectorQtDialog(
             self,
@@ -416,7 +420,16 @@ class AnalysisControllerMixin:
             return
         out_p, _ = QFileDialog.getSaveFileName(self, "Export Unpacked", f"{self.binary_path}_unpacked")
         if out_p:
-            self.gdb.send_raw(UnpackerEngine.build_gdb_rebuild_read_command(regs, out_p))
+            abs_out = os.path.abspath(out_p)
+            self._pending_rebuild_out_path = abs_out
+            self.gdb.send_raw(
+                UnpackerEngine.build_gdb_rebuild_read_command(
+                    regs,
+                    abs_out,
+                    marker_start=self.REBUILD_MARKER_START,
+                    marker_end=self.REBUILD_MARKER_END,
+                )
+            )
 
     def _action_add_libs(self) -> None:
         fps, _ = QFileDialog.getOpenFileNames(self, self.tr.t("btn_add_libs"))
@@ -603,7 +616,9 @@ class AnalysisControllerMixin:
             self._inspect_hex_addr(a)
         except ValueError:
             if self.gdb.alive:
-                self.gdb.send_raw(f"x/64xb {txt}")
+                safe_txt = re.sub(r"[\r\n;\x00]", "", txt).strip()
+                if safe_txt:
+                    self.gdb.send_raw(f"x/64xb {safe_txt}")
 
     def _find_next_mapped_addr(self, target_addr: int, direction: int) -> Optional[int]:
         """Trova la prossima (direction > 0) o precedente (direction < 0) regione mappata valida nel binario."""
@@ -723,8 +738,11 @@ class AnalysisControllerMixin:
         st = self.struct_mgr.get(self.struct_cb.currentText())
         if not st:
             return
+        old_name = st.name
         dlg = StructEditorQtDialog(self, self.tr, st)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_struct:
+            if dlg.result_struct.name != old_name:
+                self.struct_mgr.delete_struct(old_name)
             self.struct_mgr.save_struct(dlg.result_struct)
             self._reload_struct_combo()
 
@@ -740,10 +758,12 @@ class AnalysisControllerMixin:
         if not st or not expr:
             return
         if self.gdb.alive and not self.inferior_busy:
+            read_sz = max(1, min(int(st.total_size), getattr(self.struct_mgr, "MAX_STRUCT_SIZE", 65536)))
+            self._pending_struct_name = st.name
             py = (
                 "import gdb\n"
                 f"a = int(gdb.parse_and_eval({expr!r})) & 0xFFFFFFFFFFFFFFFF\n"
-                f"raw = bytes(gdb.selected_inferior().read_memory(a, {st.total_size}))\n"
+                f"raw = bytes(gdb.selected_inferior().read_memory(a, {read_sz}))\n"
                 f"_out = {{'ok': True, 'name': {st.name!r}, 'addr': a, 'hex': raw.hex()}}\n"
             )
             self.gdb.send_raw(GdbMIParser.build_python_json_command(self.STRUCT_MARKER_START, self.STRUCT_MARKER_END, py))
@@ -766,9 +786,13 @@ class AnalysisControllerMixin:
     def _action_reset_all_variables(self) -> None:
         """Azzera tutte le rinomine di variabili, etichette e funzioni ripristinando i nomi originali."""
         self._c_var_renames.clear()
+        self.project_db.func_names_by_addr.clear()
         self.project_db.func_renames.clear()
         self.project_db.labels_by_addr.clear()
         self.project_db.stack_vars.clear()
+        self.project_db.var_renames.clear()
+        self.project_db.asm_aliases.clear()
+        self.project_db._rebuild_func_regex()
         self.project_db.save()
         self._populate_disasm_static()
         self._render_sidebar_tree()
@@ -782,9 +806,13 @@ class AnalysisControllerMixin:
         row = self.disasm_view.current_row_dict()
         if row and self.static_prog and row.get("static_addr") is not None:
             ins = self.static_prog.insns_by_addr.get(int(row["static_addr"]))
-            if ins and getattr(ins, "rip_target", None) is not None:
-                self.open_who_touches_for_addr(int(ins.rip_target))
-                return
+            if ins is not None:
+                cand = getattr(ins, "rip_rel_addr", None)
+                if cand is None and getattr(ins, "target_addr", None) in self.static_prog.data_symbols_by_addr:
+                    cand = ins.target_addr
+                if cand is not None:
+                    self.open_who_touches_for_addr(int(cand))
+                    return
         ask, ok = QInputDialog.getText(self, self.tr.t("dlg_who_title"), self.tr.t("dlg_who_prompt"))
         if ok and ask.strip():
             try:
@@ -963,8 +991,10 @@ class AnalysisControllerMixin:
     def _action_open_eval_calc(self) -> None:
         def _gdb_eval(expr: str) -> None:
             if self.gdb.alive:
-                self.gdb.send_raw(f"print /x {expr}")
-                self.bottom_tabs.setCurrentWidget(self.tab_gdb)
+                safe_expr = re.sub(r"[\r\n;\x00]", "", expr).strip()
+                if safe_expr:
+                    self.gdb.send_raw(f"print /x {safe_expr}")
+                    self.bottom_tabs.setCurrentWidget(self.tab_gdb)
             else:
                 self.lbl_status.setText("GDB non attivo: valutazione locale completata.")
 
@@ -976,18 +1006,41 @@ class AnalysisControllerMixin:
         )
         dlg.exec()
 
+    def _sync_patch_diff_to_gdb_ram(self, before_patches: List[Any], after_patches: List[Any]) -> None:
+        """Sincronizza nella RAM live di GDB le differenze tra lo stato patch prima e dopo Undo/Redo."""
+        if not (self.gdb.alive and self.addr_mapper):
+            return
+        before_map = {p.static_addr: p for p in before_patches}
+        after_map = {p.static_addr: p for p in after_patches}
+        for addr in set(before_map.keys()) | set(after_map.keys()):
+            old_p = before_map.get(addr)
+            new_p = after_map.get(addr)
+            if new_p is None:
+                if old_p and old_p.enabled and old_p.orig_bytes:
+                    self._write_bytes_to_gdb_ram(addr, old_p.orig_bytes)
+            elif not new_p.enabled:
+                if (old_p is None or old_p.enabled) and new_p.orig_bytes:
+                    self._write_bytes_to_gdb_ram(addr, new_p.orig_bytes)
+            else:
+                if old_p is None or not old_p.enabled or old_p.patch_hex != new_p.patch_hex:
+                    self._write_bytes_to_gdb_ram(addr, new_p.patch_bytes)
+
     def _action_patch_undo(self) -> None:
+        before = list(self.project_db.patches)
         if not self.project_db.undo_patch():
             self.lbl_status.setText("Nessuna patch da annullare (Undo vuoto).")
             return
+        self._sync_patch_diff_to_gdb_ram(before, list(self.project_db.patches))
         self._populate_disasm_static()
         self._render_patches_table()
         self.lbl_status.setText("↶ Undo patch applicato.")
 
     def _action_patch_redo(self) -> None:
+        before = list(self.project_db.patches)
         if not self.project_db.redo_patch():
             self.lbl_status.setText("Nessuna patch da ripristinare (Redo vuoto).")
             return
+        self._sync_patch_diff_to_gdb_ram(before, list(self.project_db.patches))
         self._populate_disasm_static()
         self._render_patches_table()
         self.lbl_status.setText("↷ Redo patch applicato.")
