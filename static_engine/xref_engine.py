@@ -44,6 +44,11 @@ def classify_memory_access(ins: InsnRecord, match_substring: str | None = None) 
     Classifica semanticamente come un'istruzione x86-64 (sintassi Intel) tocca una variabile:
     ritorna (access_kind, badge, detail).
     """
+    from errors.catalog import get_error_language
+    from other_tools.i18n import Translator
+
+    t = Translator(get_error_language()).t
+
     mnem = ins.mnemonic.lower()
     ops = ins.operands.split("#", 1)[0].strip()
 
@@ -53,7 +58,7 @@ def classify_memory_access(ins: InsnRecord, match_substring: str | None = None) 
         ops = parts[1].strip() if len(parts) > 1 else ""
 
     if mnem == "lea":
-        return "ADDR", "🔗 PUNTATORE", "Prende indirizzo (LEA)"
+        return "ADDR", t("acc_badge_addr"), t("acc_det_lea")
 
     # Separa primo operando (destinazione in sintassi Intel) e secondo operando (sorgente)
     op_parts = [p.strip() for p in ops.split(",")] if ops else []
@@ -65,34 +70,34 @@ def classify_memory_access(ins: InsnRecord, match_substring: str | None = None) 
         mem_in_dst = ("[" in dst_op and "]" in dst_op)
 
     if mnem in _COMPARE_MNEMS:
-        lbl = "Confronta (CMP)" if mnem == "cmp" else f"Verifica ({mnem.upper()})"
-        return "COMPARE", "⚖ CONFRONTA", lbl
+        lbl = t("acc_det_cmp") if mnem == "cmp" else t("acc_det_test")
+        return "COMPARE", t("acc_badge_compare"), lbl
 
     if mnem in _MODIFY_MNEMS and mem_in_dst:
         if mnem == "inc":
-            return "MODIFY", "⚡ MODIFICA", "Incrementa (+1)"
+            return "MODIFY", t("acc_badge_modify"), t("acc_det_inc")
         if mnem == "dec":
-            return "MODIFY", "⚡ MODIFICA", "Decrementa (-1)"
+            return "MODIFY", t("acc_badge_modify"), t("acc_det_dec")
         if mnem == "add":
-            return "MODIFY", "⚡ MODIFICA", "Somma / Incrementa (ADD)"
+            return "MODIFY", t("acc_badge_modify"), t("acc_det_add")
         if mnem == "sub":
-            return "MODIFY", "⚡ MODIFICA", "Sottrae / Decrementa (SUB)"
+            return "MODIFY", t("acc_badge_modify"), t("acc_det_sub")
         if mnem == "xor":
-            return "MODIFY", "⚡ MODIFICA", "Modifica / Azzera (XOR)"
+            return "MODIFY", t("acc_badge_modify"), t("acc_det_xor")
         if mnem == "xchg":
-            return "MODIFY", "⚡ MODIFICA", "Scambia valore (XCHG)"
-        return "MODIFY", "⚡ MODIFICA", f"Modifica ({mnem.upper()})"
+            return "MODIFY", t("acc_badge_modify"), t("acc_det_xchg")
+        return "MODIFY", t("acc_badge_modify"), t("acc_det_mod", mnem=mnem.upper())
 
     if mnem in _WRITE_MNEMS and mem_in_dst:
         if mnem.startswith("set"):
-            return "WRITE", "✏ SCRIVE", f"Imposta flag booleano ({mnem.upper()})"
-        return "WRITE", "✏ SCRIVE", f"Scrive valore ({mnem.upper()})"
+            return "WRITE", t("acc_badge_write"), t("acc_det_setcc", mnem=mnem.upper())
+        return "WRITE", t("acc_badge_write"), t("acc_det_write", mnem=mnem.upper())
 
     # Se non c'è alcun operando memoria tra parentesi (es. mov edi, 0x404010), sta passando il puntatore
     if "[" not in ops and "]" not in ops and mnem in ("mov", "movabs", "push"):
-        return "ADDR", "🔗 PUNTATORE", f"Carica indirizzo ({mnem.upper()})"
+        return "ADDR", t("acc_badge_addr"), t("acc_det_addr", mnem=mnem.upper())
 
-    return "READ", "👁 LEGGE", f"Legge valore ({mnem.upper()})"
+    return "READ", t("acc_badge_read"), t("acc_det_read", mnem=mnem.upper())
 
 
 class XrefEngine:

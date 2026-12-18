@@ -1,0 +1,319 @@
+{
+  "_meta": {
+    "code": "ar",
+    "name": "العربية",
+    "order": 11
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 مؤشر",
+    "acc_badge_compare": "⚖ مقارنة",
+    "acc_badge_modify": "⚡ تعديل",
+    "acc_badge_read": "👁 قراءة",
+    "acc_badge_write": "✏ كتابة",
+    "btn_back": "← رجوع",
+    "btn_cancel": "إلغاء [Esc]",
+    "btn_commands": "☰ الأوامر",
+    "btn_continue": "▶ متابعة [F9]",
+    "btn_decompile": "⚙ فك التجميع (Ghidra)",
+    "btn_delete": "حذف",
+    "btn_disable": "تعطيل",
+    "btn_enable": "تفعيل",
+    "btn_find": "بحث",
+    "btn_fullscreen": "⛶ ملء الشاشة [F11]",
+    "btn_funcs_toggle": "☰ الدوال",
+    "btn_ghidra_path": "مسار Ghidra...",
+    "btn_goto": "انتقال",
+    "btn_inspect": "فحص",
+    "btn_nexti": "⤵ خطوة تالية (ni) [F8]",
+    "btn_open": "📂 فتح ملف",
+    "btn_restart": "↺ إعادة التشغيل",
+    "btn_save": "حفظ [Enter]",
+    "btn_save_del": "✕ إزالة واستعادة",
+    "btn_save_reset": "↺ إعادة تعيين الكل",
+    "btn_send": "إرسال",
+    "btn_settings": "⚙ الإعدادات",
+    "btn_stepi": "↓ دخول (si) [F7]",
+    "chk_follow_rip": "تتبع RIP",
+    "col_addr": "العنوان",
+    "col_func": "الدالة",
+    "ctx_bp_here": "● وضع نقطة توقف هنا",
+    "ctx_bp_next": "⏭ نقطة توقف على التالية (+1)",
+    "ctx_c_func_rename": "✏ إعادة تسمية الدالة (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 البحث عن XREFs لهذه الدالة [X]",
+    "ctx_c_sym_rename": "✏ إعادة تسمية الرمز / المتغير (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 إضافة Watchpoint على المتغير",
+    "ctx_c_sym_xrefs": "🔍 البحث عن XREFs لهذا الرمز [X]",
+    "ctx_data_details": "📋 التفاصيل والمحتوى الكامل (ماذا يفعل / القيمة)...",
+    "ctx_data_hex": "🔢 فتح في محرر Hex",
+    "ctx_data_rename": "🏷 إعادة تسمية البيانات / المؤشر [N]",
+    "ctx_data_xrefs": "🔍 البحث عن المراجع XREFs [X]",
+    "ctx_dump_edit": "✏ تعديل البايتات (RAM / ELF)",
+    "ctx_dump_highlight": "🎯 تمييز العنوان في الكود",
+    "ctx_func_bp": "● تبديل نقطة التوقف عند الدخول [F2]",
+    "ctx_func_cfg": "🕸 فتح مخطط CFG [Space]",
+    "ctx_func_dyn": "⚡ الانتقال للدالة في العرض الديناميكي",
+    "ctx_func_hex": "🔍 عرض في Hex Dump",
+    "ctx_func_rename": "✏ إعادة تسمية الدالة [N]",
+    "ctx_go_false": "↓ الذهاب للفرع الخاطئ (+1)",
+    "ctx_go_rip": "🎯 العودة إلى مؤشر GDB RIP",
+    "ctx_go_true": "↗ الذهاب للفرع الصحيح / Call",
+    "ctx_imp_bp": "● تبديل نقطة التوقف على PLT [F2]",
+    "ctx_imp_plt": "↗ الانتقال إلى PLT stub في التفكيك",
+    "ctx_imp_xrefs": "🔍 البحث عن جميع المستدعين (XREFs) [X]",
+    "ctx_reg_edit": "✏ تعديل قيمة المسجل",
+    "ctx_reg_hex": "🔍 تتبع العنوان في Hex Dump",
+    "ctx_reg_wp": "👁 إضافة Watchpoint عند العنوان",
+    "ctx_run_here": "▶ التشغيل حتى هنا",
+    "ctx_scan_write": "✏ تعديل القيمة في RAM",
+    "ctx_str_hex": "🔍 عرض النص في Hex Dump",
+    "ctx_str_rename": "🏷 إعادة تسمية تسمية النص [N]",
+    "ctx_str_xrefs": "🔍 البحث عن XREFs لهذا النص [X]",
+    "ctx_struct_who": "🔎 من يصل إلى هذا الحقل؟",
+    "ctx_struct_wp": "👁 Watchpoint على الحقل",
+    "ctx_vw_bp": "● نقطة توقف على هذه التعليمة",
+    "ctx_vw_hex": "🔍 عرض الهدف في الذاكرة (Hex Dump)",
+    "ctx_vw_inspect": "📋 فحص الهدف مباشرة (ASCII / Hex / مؤشرات)",
+    "ctx_vw_jump": "↗ الانتقال إلى هذه التعليمة",
+    "ctx_vw_nop": "⊘ استبدال التعليمة بـ NOP",
+    "ctx_wp_add": "👁 إضافة Watchpoint",
+    "di_acc_hdr": "🔎 التعليمات التي تصل إلى هذا المتغير (نقر مزدوج = الانتقال للكود)",
+    "di_all_active": "• نشط بالكامل (قراءة وكتابة ومقارنة).",
+    "di_ascii_lbl": "ASCII / نص",
+    "di_beh_hdr": "🧠 تحليل السلوك (ماذا يفعل / وماذا لا يفعل)",
+    "di_btn_close": "إغلاق",
+    "di_btn_hex": "🔢 محرر Hex",
+    "di_btn_refresh": "🔄 تحديث RAM",
+    "di_btn_rename": "🏷 إعادة تسمية",
+    "di_btn_who": "🔎 من يصل (مباشر)",
+    "di_bytes_read": "تمت قراءة {n} بايت",
+    "di_bytes_until_nul": "{n} بايت حتى \\0",
+    "di_col_addr": "العنوان",
+    "di_col_desc": "الوصف",
+    "di_col_func": "الدالة",
+    "di_col_insn": "التعليمة",
+    "di_col_note": "التفاصيل / الدقة",
+    "di_col_type": "النوع",
+    "di_col_val": "القيمة الحالية",
+    "di_does_addr": "• يُمرر عنوانه كمؤشر (`lea`) في {n} مواضع.",
+    "di_does_cmp": "• يُستخدم في {n} مقارنات (cmp/test).",
+    "di_does_fptr": "• يُستدعى بشكل غير مباشر كمؤشر دالة (call/jmp [addr]).",
+    "di_does_funcs": "• الدوال المرتبطة ({n}): {funcs}",
+    "di_does_hdr": "✅ ماذا يفعل:",
+    "di_does_not_hdr": "⛔ ماذا لا يفعل:",
+    "di_does_read": "• يُقرأ في {n} مواضع.",
+    "di_does_write": "• يُكتب/يُعدل في {tot} مواضع ({w} كتابة، {m} تعديل).",
+    "di_guess_ascii": "🔤 مخزن نص ASCII (\"{val}\")",
+    "di_guess_got": "📋 جدول GOT / IAT ({sec} — مؤشر دالة خارجية)",
+    "di_guess_hash": "🔐 هاش / مفتاح / بيانات مشفرة محتملة ({n} بايت مميز)",
+    "di_guess_node": "🌳 عقدة شجرة / قائمة محتملة ({n} مؤشرات في {offs})",
+    "di_guess_ptr": "🧱 بنية مع مؤشر في +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 قيمة عددية / عداد / مصفوفة أرقام",
+    "di_guess_strarr": "🔤 مصفوفة نصوص (`char *[]`, {n} مؤشرات)",
+    "di_guess_vtable": "⚡ VTable / جدول دوال ({n} مؤشرات كود)",
+    "di_meta_fmt": "الأصلي: {orig}  |  ثابت: {st}  |  تشغيل: {rt}  |  قسم: {sec}  |  الحجم: {sz}",
+    "di_none_op": "• لم يتم اكتشاف عمليات.",
+    "di_not_cmp": "• لا يُستخدم مباشرة في cmp/test.",
+    "di_not_fptr": "• لا يُستدعى مباشرة كمؤشر دالة.",
+    "di_not_read": "• لم تُكتشف قراءات مباشرة في التفكيك الثابت.",
+    "di_not_refs": "• لا توجد مراجع ثابتة مباشرة.",
+    "di_not_write": "• لا يُكتب مباشرة من الكود الثابت.",
+    "di_ptr_data": "📦 يشير إلى بيانات: {name}",
+    "di_ptr_func": "⚡ يشير إلى دالة: {name}",
+    "di_ptr_near": "🔗 مؤشر داخلي (نفس منطقة RAM — نقر مزدوج للتتبع)",
+    "di_ptr_null": "عنوان فارغ (NULL)",
+    "di_ptr_scalar": "قيمة رقمية / ليس مؤشراً",
+    "di_ptr_str": "🔤 يشير إلى نص: \"{val}\"",
+    "di_src_lbl": "المصدر",
+    "di_start_gdb_hint": "شغّل GDB لقراءة القيمة من RAM",
+    "di_struct_hint": "تحليل 64 بايت + المراجع",
+    "di_struct_lbl": "🧩 البنية المكتشفة",
+    "di_title": "📋 تفاصيل المتغير — {name} ({addr})",
+    "di_unmapped": "(غير معين على القرص / .bss غير مهيأ)",
+    "di_val_hdr": "📦 المحتوى الحالي",
+    "di_val_hdr_src": "📦 المحتوى الحالي — {src}",
+    "dlg_ghidra_prof_title": "⚙ ملفات تعريف Ghidra",
+    "dlg_libs_add": "+ إضافة .so…",
+    "dlg_libs_apply": "⚡ تطبيق وتشغيل GDB",
+    "dlg_libs_hint": "اختر ملف مكتبة أو أكثر (.so / .so.*):",
+    "dlg_libs_missing": "⚠ مكتبات مفقودة: {libs}",
+    "dlg_libs_remove": "✕ إزالة",
+    "dlg_libs_title": "📚 المكتبات المشتركة (.so) — {name}",
+    "dlg_rename_hdr": "اختر العنصر لإعادة تسميته (اتركه فارغاً للاستعادة):",
+    "dlg_rename_new": "الاسم الجديد:",
+    "dlg_rename_reset": "استعادة الأصلي",
+    "dlg_rename_title": "إعادة تسمية الرمز / المتغير / التسمية [N]",
+    "dlg_snap_title": "📸 لقطة ومقارنة الحالة (المسجلات / الأعلام / الذاكرة)",
+    "dlg_struct_new": "بنية جديدة",
+    "dlg_struct_title": "🧱 محرر بنيات C",
+    "dlg_who_title": "🔎 من يصل إلى: {target}",
+    "err_detail_lbl": "التفاصيل",
+    "err_solution_lbl": "الحل",
+    "frame_live": "2. عرض مباشر ($rip)",
+    "frame_map": "1. خريطة الذاكرة (GDB | >>> أخضر = RIP | أحمر = BP)",
+    "lbl_addr_reg": "عنوان / سجل:",
+    "lbl_args": "معاملات:",
+    "lbl_filter": "تصفية:",
+    "lbl_func": "دالة:",
+    "mode_dynamic": "⚡ ديناميكي GDB",
+    "mode_static": "📘 ثابت ELF",
+    "mp_btn_apply": "تطبيق",
+    "msg_branch_default": "تفرع: انقر على تعليمة في اليسار لمعاينة الفروع.",
+    "msg_next_default": "الإجراء التالي: افتح ملف ELF لتحميل الخريطة من GDB.",
+    "no_binary": "لم يتم فتح ملف",
+    "qa_comment": "💬 تعليق [;]",
+    "qa_rename": "🏷 إعادة تسمية [N]",
+    "ren_cur_func": "الدالة الحالية: {name} ({addr})",
+    "ren_func": "دالة: {name} ({addr})",
+    "ren_func_here": "دالة عند هذا العنوان: {name} ({addr})",
+    "ren_global_data": "عنوان عام / بيانات: {addr}{sec} ({cur})",
+    "ren_global_rip": "رمز عام / RIP-rel: {addr}{sec} ({cur})",
+    "ren_jump_label": "تسمية القفز: {name} ({addr})",
+    "ren_label_here": "تسمية على هذا السطر ({addr})",
+    "ren_no_alias": "بدون اسم بديل",
+    "ren_stack_var": "متغير المكدس {tok} في {owner} ({alias})",
+    "ren_target_func": "الدالة الهدف: {name} ({addr})",
+    "set_auto_decomp": "فك التجميع تلقائياً عبر Ghidra عند الفتح",
+    "set_bin_dir": "مجلد الملفات:",
+    "set_browse": "استعراض...",
+    "set_dark": "داكن (أسود)",
+    "set_font": "حجم الخط:",
+    "set_fullscreen": "البدء بملء الشاشة (F11)",
+    "set_lang": "لغة الواجهة:",
+    "set_light": "فاتح (أبيض)",
+    "set_sec_beh": "التحليل و Ghidra",
+    "set_sec_paths": "المسارات المحفوظة",
+    "set_sec_ui": "المظهر والسمة واللغة",
+    "set_theme": "وضع الألوان:",
+    "set_timeout": "مهلة Ghidra (ثانية):",
+    "set_title": "الإعدادات — conf/settings.json",
+    "tab_bp": "نقاط التوقف",
+    "tab_c_code": "كود C (Ghidra)",
+    "tab_dump": "عرض Hex",
+    "tab_gdb_console": "وحدة تحكم GDB",
+    "tab_patch_mgr": "مدير التعديلات",
+    "tab_prog_io": "طرفية البرنامج (STDIN/STDOUT)",
+    "tab_regs": "سجلات المعالج والأعلام",
+    "tab_saves": "المحفوظات",
+    "tab_stack": "المكدس ($rsp)",
+    "tab_strings": "النصوص",
+    "va_flt_all": "الكل",
+    "va_flt_reads": "👁 قراءة / مقارنة",
+    "va_flt_writes": "✏ كتابة / تعديل",
+    "welcome_cta": "📂 فتح ملف ELF…",
+    "wp_btn_create": "إنشاء Watchpoint",
+    "wp_mode_access": "قراءة/كتابة (awatch)",
+    "wp_mode_read": "قراءة (rwatch)",
+    "wp_mode_write": "كتابة (watch)",
+    "wp_title": "إضافة Watchpoint (عتاد / ذاكرة)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "معمارية معالج غير أصلية"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "ملف إعدادات/مشروع JSON تالف"
+    },
+    "EMPTY_FILE": {
+      "title": "ملف فارغ (0 بايت)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "الملف غير موجود"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "العملية قيد التشغيل (غير متوقفة مؤقتاً)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB غير مثبّت"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "انتهت جلسة GDB أو أُغلقت"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "لم يتم العثور على Ghidra analyzeHeadless"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "خطأ ترجمة Java في Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "انتهت مهلة تفكيك Ghidra"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "إصدار GLIBC غير متوافق"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "تم بلوغ حد نقاط المراقبة العتادية (4 كحد أقصى)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "صيغة ملف غير صالحة أو ترويسات تالفة"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "تم اختيار مجلد بدلاً من ملف تنفيذي"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "عنوان ذاكرة غير معين أو غير قابل للقراءة"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "مكتبة مشتركة مفقودة (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "ملف بدون رموز تصحيح (stripped)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "صيغة تعليمة Assembly غير صالحة"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "التعديل أكبر من التعليمة الأصلية"
+    },
+    "PERMISSION_DENIED": {
+      "title": "صلاحية التنفيذ (+x) مفقودة"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "لم يتم إعداد Proton / Wine"
+    },
+    "PTRACE_DENIED": {
+      "title": "تم حظر ptrace (Yama / مضاد التصحيح)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "فشل الاتصال البعيد بـ GDB"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "قيمة البحث غير متوافقة مع النوع المختار"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "تم تشغيل السكربت بدون تحميل ملف ثنائي"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "استثناء وقت التشغيل في سكربت Python"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "خطأ نحوي في سكربت Python"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "متغير أو خاصية غير معرفة في السكربت"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "إجهاض: SIGABRT (تلف المكدس أو الكومة)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "خطأ حسابي (SIGFPE — القسمة على صفر)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "تعليمة غير قانونية (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "تعطل: خطأ في الوصول للذاكرة (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "ملف نصي أو سكربت مفسّر (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "تم التصدير قبل فك تشفير OEP"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX غير مثبّت"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "نقطة المراقبة العتادية تتطلب جلسة GDB نشطة"
+    }
+  }
+}

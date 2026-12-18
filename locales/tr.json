@@ -1,0 +1,319 @@
+{
+  "_meta": {
+    "code": "tr",
+    "name": "Türkçe",
+    "order": 15
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 İŞARETÇİ",
+    "acc_badge_compare": "⚖ KARŞILAŞTIRIR",
+    "acc_badge_modify": "⚡ DEĞİŞTİRİR",
+    "acc_badge_read": "👁 OKUR",
+    "acc_badge_write": "✏ YAZAR",
+    "btn_back": "← Geri",
+    "btn_cancel": "İptal [Esc]",
+    "btn_commands": "☰ Komutlar",
+    "btn_continue": "▶ Devam Et [F9]",
+    "btn_decompile": "⚙ Derlemeyi Çöz (Ghidra)",
+    "btn_delete": "Sil",
+    "btn_disable": "Devre Dışı",
+    "btn_enable": "Etkinleştir",
+    "btn_find": "Bul",
+    "btn_fullscreen": "⛶ Tam Ekran [F11]",
+    "btn_funcs_toggle": "☰ Fonksiyonlar",
+    "btn_ghidra_path": "Ghidra Yolu...",
+    "btn_goto": "Git",
+    "btn_inspect": "İncele",
+    "btn_nexti": "⤵ Üzerinden Geç (ni) [F8]",
+    "btn_open": "📂 İkili Aç",
+    "btn_restart": "↺ Yeniden Başlat",
+    "btn_save": "Kaydet [Enter]",
+    "btn_save_del": "✕ Kaldır ve Geri Yükle",
+    "btn_save_reset": "↺ Tümünü Sıfırla",
+    "btn_send": "Gönder",
+    "btn_settings": "⚙ Ayarlar",
+    "btn_stepi": "↓ İçine Gir (si) [F7]",
+    "chk_follow_rip": "RIP Takip",
+    "col_addr": "Adres",
+    "col_func": "Fonksiyon",
+    "ctx_bp_here": "● Buraya BP Koy",
+    "ctx_bp_next": "⏭ Sonrakine BP Koy (+1)",
+    "ctx_c_func_rename": "✏ Fonksiyonu yeniden adlandır (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Bu fonksiyona XREFs bul [X]",
+    "ctx_c_sym_rename": "✏ Sembol / değişkeni yeniden adlandır (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Değişkene Watchpoint ekle",
+    "ctx_c_sym_xrefs": "🔍 Bu sembole XREFs bul [X]",
+    "ctx_data_details": "📋 Tam Ayrıntılar ve İçerik (Ne Yapar / Değer)...",
+    "ctx_data_hex": "🔢 Hex Düzenleyicide Aç",
+    "ctx_data_rename": "🏷 Veri / İşaretçiyi Yeniden Adlandır [N]",
+    "ctx_data_xrefs": "🔍 XREFs Bul [X]",
+    "ctx_dump_edit": "✏ Baytları düzenle (RAM / Çevrimdışı ELF)",
+    "ctx_dump_highlight": "🎯 Adresi kodda vurgula",
+    "ctx_func_bp": "● Girişte Breakpoint aç/kapa [F2]",
+    "ctx_func_cfg": "🕸 CFG Grafiğini Aç [Boşluk]",
+    "ctx_func_dyn": "⚡ Dinamik Görünümde Fonksiyona Git",
+    "ctx_func_hex": "🔍 Hex Dump'ta göster",
+    "ctx_func_rename": "✏ Fonksiyonu yeniden adlandır [N]",
+    "ctx_go_false": "↓ YANLIŞ Dala Git (+1)",
+    "ctx_go_rip": "🎯 GDB RIP'e Dön",
+    "ctx_go_true": "↗ DOĞRU Dala / Call'a Git",
+    "ctx_imp_bp": "● PLT stub üzerinde Breakpoint aç/kapa [F2]",
+    "ctx_imp_plt": "↗ Disassembly'de PLT stub'a git",
+    "ctx_imp_xrefs": "🔍 Tüm çağıranları bul (XREFs) [X]",
+    "ctx_reg_edit": "✏ Yazmaç değerini düzenle",
+    "ctx_reg_hex": "🔍 Adresi Hex Dump'ta Takip Et",
+    "ctx_reg_wp": "👁 Adrese Watchpoint ekle",
+    "ctx_run_here": "▶ Buraya Kadar Çalıştır",
+    "ctx_scan_write": "✏ RAM'deki değeri düzenle",
+    "ctx_str_hex": "🔍 Metni Hex Dump'ta göster",
+    "ctx_str_rename": "🏷 Metin etiketini yeniden adlandır [N]",
+    "ctx_str_xrefs": "🔍 Bu metne XREFs bul [X]",
+    "ctx_struct_who": "🔎 Bu alana kim erişiyor?",
+    "ctx_struct_wp": "👁 Alana Watchpoint",
+    "ctx_vw_bp": "● Bu komuta Breakpoint koy",
+    "ctx_vw_hex": "🔍 Hedefi / Flag'i Bellekte Gör (Hex Dump)",
+    "ctx_vw_inspect": "📋 Canlı Hedefi İncele (ASCII / Hex / İşaretçiler)",
+    "ctx_vw_jump": "↗ Disassembly'de bu komuta git",
+    "ctx_vw_nop": "⊘ Komutu NOP ile değiştir",
+    "ctx_wp_add": "👁 Watchpoint Ekle",
+    "di_acc_hdr": "🔎 Bu değişkene erişen komutlar (çift tık = koda git)",
+    "di_all_active": "• Tamamen aktif (okuma, yazma ve karşılaştırma).",
+    "di_ascii_lbl": "ASCII / Metin",
+    "di_beh_hdr": "🧠 Davranış Analizi (Ne Yapar / Ne YAPMAZ)",
+    "di_btn_close": "Kapat",
+    "di_btn_hex": "🔢 Hex Düzenleyici",
+    "di_btn_refresh": "🔄 RAM Yenile",
+    "di_btn_rename": "🏷 Yeniden Adlandır",
+    "di_btn_who": "🔎 Kim Erişiyor (Canlı)",
+    "di_bytes_read": "{n} bayt okundu",
+    "di_bytes_until_nul": "\\0'a kadar {n} bayt",
+    "di_col_addr": "Adres",
+    "di_col_desc": "Açıklama",
+    "di_col_func": "Fonksiyon",
+    "di_col_insn": "Komut",
+    "di_col_note": "Ayrıntı / Çözümleme",
+    "di_col_type": "Tür",
+    "di_col_val": "Mevcut Değer",
+    "di_does_addr": "• Adresi {n} noktada işaretçi (`lea`) olarak geçirilir.",
+    "di_does_cmp": "• {n} KARŞILAŞTIRMADA kullanılır (cmp/test).",
+    "di_does_fptr": "• FONKSİYON İŞARETÇİSİ olarak dolaylı çağrılır (call/jmp [addr]).",
+    "di_does_funcs": "• İlgili fonksiyonlar ({n}): {funcs}",
+    "di_does_hdr": "✅ NE YAPAR:",
+    "di_does_not_hdr": "⛔ NE YAPMAZ:",
+    "di_does_read": "• {n} noktada OKUNUR.",
+    "di_does_write": "• {tot} noktada YAZILIR/DEĞİŞTİRİLİR ({w} yazma, {m} yerinde değişiklik).",
+    "di_guess_ascii": "🔤 ASCII Metin Tamponu (\"{val}\")",
+    "di_guess_got": "📋 GOT / IAT Tablosu ({sec} — harici fonksiyon işaretçisi)",
+    "di_guess_hash": "🔐 Olası Hash / Anahtar / Şifreli Veri ({n} farklı bayt)",
+    "di_guess_node": "🌳 Olası Ağaç / Bağlı Liste Düğümü ({offs} konumunda {n} işaretçi)",
+    "di_guess_ptr": "🧱 +0x{off:02x} konumunda İşaretçili Struct ({note})",
+    "di_guess_scalar": "🔢 Skaler / Sayaç / Sayısal Dizi",
+    "di_guess_strarr": "🔤 Metin Dizisi (`char *[]`, {n} işaretçi)",
+    "di_guess_vtable": "⚡ VTable / Fonksiyon Tablosu ({n} kod işaretçisi)",
+    "di_meta_fmt": "Orijinal: {orig}  |  Statik: {st}  |  Çalışma: {rt}  |  Bölüm: {sec}  |  Boyut: {sz}",
+    "di_none_op": "• İşlem tespit edilmedi.",
+    "di_not_cmp": "• Doğrudan cmp/test komutlarında kullanılmaz.",
+    "di_not_fptr": "• Doğrudan fonksiyon işaretçisi olarak çağrılmaz.",
+    "di_not_read": "• Statik disassembly'de doğrudan okuma bulunamadı.",
+    "di_not_refs": "• Doğrudan statik kod referansı bulunamadı.",
+    "di_not_write": "• Statik kod tarafından doğrudan yazılmaz.",
+    "di_ptr_data": "📦 Veriye işaret ediyor: {name}",
+    "di_ptr_func": "⚡ Fonksiyona işaret ediyor: {name}",
+    "di_ptr_near": "🔗 Dahili işaretçi (aynı RAM alanı — takip için çift tıklayın)",
+    "di_ptr_null": "Boş adres (NULL)",
+    "di_ptr_scalar": "Sayısal değer / işaretçi değil",
+    "di_ptr_str": "🔤 Metne işaret ediyor: \"{val}\"",
+    "di_src_lbl": "Kaynak",
+    "di_start_gdb_hint": "RAM'den canlı değer okumak için GDB başlatın",
+    "di_struct_hint": "64B + referans sezgisel analizi",
+    "di_struct_lbl": "🧩 Tespit Edilen Yapı",
+    "di_title": "📋 Değişken Ayrıntıları — {name} ({addr})",
+    "di_unmapped": "(diskte eşlenmemiş / başlatılmamış .bss)",
+    "di_val_hdr": "📦 Mevcut İçerik",
+    "di_val_hdr_src": "📦 Mevcut İçerik — {src}",
+    "dlg_ghidra_prof_title": "⚙ Ghidra Decompiler Profilleri",
+    "dlg_libs_add": "+ .so Ekle…",
+    "dlg_libs_apply": "⚡ Uygula ve GDB Başlat",
+    "dlg_libs_hint": "Bir veya daha fazla kütüphane dosyası (.so / .so.*) seçin:",
+    "dlg_libs_missing": "⚠ Eksik kütüphaneler tespit edildi: {libs}",
+    "dlg_libs_remove": "✕ Kaldır",
+    "dlg_libs_title": "📚 Paylaşılan Kütüphaneler (.so) — {name}",
+    "dlg_rename_hdr": "Yeniden adlandırılacak öğeyi seçin (orijinali geri yüklemek için boş bırakın):",
+    "dlg_rename_new": "Yeni ad:",
+    "dlg_rename_reset": "Orijinali Geri Yükle",
+    "dlg_rename_title": "Sembol / Değişken / Etiket Yeniden Adlandır [N]",
+    "dlg_snap_title": "📸 Durum Anlık Görüntü & Fark (Yazmaçlar / Bayraklar / Bellek)",
+    "dlg_struct_new": "Yeni Struct",
+    "dlg_struct_title": "🧱 C Struct Düzenleyici",
+    "dlg_who_title": "🔎 Kim erişiyor: {target}",
+    "err_detail_lbl": "Ayrıntı",
+    "err_solution_lbl": "Çözüm",
+    "frame_live": "2. Canlı Görünüm ($rip)",
+    "frame_map": "1. Canlı RAM Süreç Haritası (GDB | >>> Yeşil = RIP | Kırmızı = BP)",
+    "lbl_addr_reg": "Adres / Kayıt:",
+    "lbl_args": "Arg:",
+    "lbl_filter": "Filtre:",
+    "lbl_func": "Fonk:",
+    "mode_dynamic": "⚡ Dinamik GDB",
+    "mode_static": "📘 Statik ELF",
+    "mp_btn_apply": "Uygula",
+    "msg_branch_default": "DALLANMA: Hedefleri görmek için soldaki komuta tıklayın.",
+    "msg_next_default": "SONRAKİ ADIM: GDB haritasını yüklemek için bir ELF dosyası açın.",
+    "no_binary": "Dosya açık değil",
+    "qa_comment": "💬 Yorum [;]",
+    "qa_rename": "🏷 Yeniden Adlandır [N]",
+    "ren_cur_func": "Mevcut fonksiyon: {name} ({addr})",
+    "ren_func": "Fonksiyon: {name} ({addr})",
+    "ren_func_here": "Bu adresteki fonksiyon: {name} ({addr})",
+    "ren_global_data": "Global / Veri adresi: {addr}{sec} ({cur})",
+    "ren_global_rip": "Global / RIP-rel sembol: {addr}{sec} ({cur})",
+    "ren_jump_label": "Atlama etiketi: {name} ({addr})",
+    "ren_label_here": "Bu satırdaki etiket ({addr})",
+    "ren_no_alias": "takma ad yok",
+    "ren_stack_var": "{owner} içinde yığın değişkeni {tok} ({alias})",
+    "ren_target_func": "Hedef fonksiyon: {name} ({addr})",
+    "set_auto_decomp": "Açılışta Ghidra ile otomatik çöz",
+    "set_bin_dir": "İkili Klasörü:",
+    "set_browse": "Gözat...",
+    "set_dark": "Koyu (Siyah)",
+    "set_font": "Yazı boyutu:",
+    "set_fullscreen": "Tam ekranda başlat (F11)",
+    "set_lang": "Dil:",
+    "set_light": "Açık (Beyaz)",
+    "set_sec_beh": "Analiz ve Ghidra",
+    "set_sec_paths": "Kayıtlı Yollar",
+    "set_sec_ui": "Görünüm, Tema ve Dil",
+    "set_theme": "Renk modu:",
+    "set_timeout": "Ghidra Zaman Aşımı (sn):",
+    "set_title": "Ayarlar — conf/settings.json",
+    "tab_bp": "Kesme Noktaları",
+    "tab_c_code": "C Kodu (Ghidra)",
+    "tab_dump": "Hex Dökümü",
+    "tab_gdb_console": "GDB Konsolu",
+    "tab_patch_mgr": "Yama Yöneticisi",
+    "tab_prog_io": "Program Terminali (STDIN/STDOUT)",
+    "tab_regs": "CPU Kayıtları ve Bayraklar",
+    "tab_saves": "Kayıtlar",
+    "tab_stack": "Yığın ($rsp)",
+    "tab_strings": "Metinler",
+    "va_flt_all": "Tümü",
+    "va_flt_reads": "👁 Oku / Karşılaştır",
+    "va_flt_writes": "✏ Yaz / Değiştir",
+    "welcome_cta": "📂 ELF Dosyası Aç…",
+    "wp_btn_create": "Watchpoint Oluştur",
+    "wp_mode_access": "Okuma/Yazma (awatch)",
+    "wp_mode_read": "Okuma (rwatch)",
+    "wp_mode_write": "Yazma (watch)",
+    "wp_title": "Watchpoint Ekle (Donanım / Bellek)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Yerel olmayan CPU mimarisi"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Bozuk JSON yapılandırma/proje dosyası"
+    },
+    "EMPTY_FILE": {
+      "title": "Boş dosya (0 bayt)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Dosya bulunamadı"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "İşlem çalışıyor (duraklatılmadı)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB kurulu değil"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "GDB oturumu sonlandı"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless bulunamadı"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Ghidra Headless Java betiği derleme hatası"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Ghidra derleme zaman aşımı aşıldı"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Uyumsuz GLIBC sürümü"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Donanım watchpoint sınırına ulaşıldı (maks. 4)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Geçersiz ikili biçim veya bozuk başlıklar"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "İkili dosya yerine klasör seçildi"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Eşlenmemiş veya okunamayan bellek adresi"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Eksik paylaşılan kütüphane (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Hata ayıklama sembolleri yok (stripped)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Geçersiz Assembly komut sözdizimi"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Yama orijinal komuttan daha büyük"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Çalıştırma izni (+x) eksik"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine yapılandırılmadı"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace engellendi (Yama / Anti-Debug)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Uzak GDB bağlantısı başarısız"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Arama değeri seçilen türle uyumsuz"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "İkili dosya yüklü değilken betik çalıştırıldı"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Python betiğinde çalışma zamanı hatası"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Python betiğinde sözdizimi hatası"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Betikte tanımsız değişken veya özellik"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Durduruldu: SIGABRT (Yığın / Heap Bozulması)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Aritmetik hata (SIGFPE — sıfıra bölme)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Geçersiz komut (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Çökme: Bellek Erişim Hatası (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Metin dosyası veya betik (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "OEP şifre çözme öncesi dışa aktarma yapıldı"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX kurulu değil"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Donanım watchpoint aktif GDB oturumu gerektirir"
+    }
+  }
+}

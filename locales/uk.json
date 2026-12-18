@@ -1,0 +1,319 @@
+{
+  "_meta": {
+    "code": "uk",
+    "name": "Українська",
+    "order": 16
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 ВКАЗІВНИК",
+    "acc_badge_compare": "⚖ ПОРІВНЯННЯ",
+    "acc_badge_modify": "⚡ ЗМІНА",
+    "acc_badge_read": "👁 ЧИТАННЯ",
+    "acc_badge_write": "✏ ЗАПИС",
+    "btn_back": "← Назад",
+    "btn_cancel": "Скасувати [Esc]",
+    "btn_commands": "☰ Команди",
+    "btn_continue": "▶ Продовжити [F9]",
+    "btn_decompile": "⚙ Декомпілювати (Ghidra)",
+    "btn_delete": "Видалити",
+    "btn_disable": "Вимкнути",
+    "btn_enable": "Увімкнути",
+    "btn_find": "Знайти",
+    "btn_fullscreen": "⛶ На весь екран [F11]",
+    "btn_funcs_toggle": "☰ Функції",
+    "btn_ghidra_path": "Шлях Ghidra...",
+    "btn_goto": "Перейти",
+    "btn_inspect": "Показати",
+    "btn_nexti": "⤵ Крок через (ni) [F8]",
+    "btn_open": "📂 Відкрити файл",
+    "btn_restart": "↺ Перезапуск Entry",
+    "btn_save": "Зберегти [Enter]",
+    "btn_save_del": "✕ Видалити і відновити",
+    "btn_save_reset": "↺ Скинути все",
+    "btn_send": "Надіслати",
+    "btn_settings": "⚙ Налаштування",
+    "btn_stepi": "↓ Крок усередину (si) [F7]",
+    "chk_follow_rip": "Стежити за RIP",
+    "col_addr": "Адреса",
+    "col_func": "Функція",
+    "ctx_bp_here": "● Поставити BP тут",
+    "ctx_bp_next": "⏭ BP на наступну (+1)",
+    "ctx_c_func_rename": "✏ Перейменувати функцію (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Знайти XREFs на цю функцію [X]",
+    "ctx_c_sym_rename": "✏ Перейменувати символ / змінну (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Додати Watchpoint на змінну",
+    "ctx_c_sym_xrefs": "🔍 Знайти XREFs на цей символ [X]",
+    "ctx_data_details": "📋 Повні деталі та вміст (Що робить / Значення)...",
+    "ctx_data_hex": "🔢 Відкрити в Hex-редакторі",
+    "ctx_data_rename": "🏷 Перейменувати дані / вказівник [N]",
+    "ctx_data_xrefs": "🔍 Знайти XREFs [X]",
+    "ctx_dump_edit": "✏ Редагувати байти (RAM / Офлайн ELF)",
+    "ctx_dump_highlight": "🎯 Підсвітити адресу в коді",
+    "ctx_func_bp": "● Перемкнути Breakpoint на вході [F2]",
+    "ctx_func_cfg": "🕸 Відкрити граф CFG [Пробіл]",
+    "ctx_func_dyn": "⚡ Перейти до функції в динамічному вигляді",
+    "ctx_func_hex": "🔍 Показати в Hex Dump",
+    "ctx_func_rename": "✏ Перейменувати функцію [N]",
+    "ctx_go_false": "↓ До гілки FALSE (+1)",
+    "ctx_go_rip": "🎯 Повернутися до GDB RIP",
+    "ctx_go_true": "↗ До гілки TRUE / Call",
+    "ctx_imp_bp": "● Перемкнути Breakpoint на PLT [F2]",
+    "ctx_imp_plt": "↗ Перейти до PLT-заглушки у дизасемблері",
+    "ctx_imp_xrefs": "🔍 Знайти всіх викликачів (XREFs) [X]",
+    "ctx_reg_edit": "✏ Змінити значення регістра",
+    "ctx_reg_hex": "🔍 Перейти за адресою в Hex Dump",
+    "ctx_reg_wp": "👁 Додати Watchpoint за адресою",
+    "ctx_run_here": "▶ Виконати до сюди",
+    "ctx_scan_write": "✏ Змінити значення в RAM",
+    "ctx_str_hex": "🔍 Показати рядок у Hex Dump",
+    "ctx_str_rename": "🏷 Перейменувати мітку рядка [N]",
+    "ctx_str_xrefs": "🔍 Знайти XREFs на цей рядок [X]",
+    "ctx_struct_who": "🔎 Хто звертається до цього поля?",
+    "ctx_struct_wp": "👁 Watchpoint на поле",
+    "ctx_vw_bp": "● Breakpoint на цій інструкції",
+    "ctx_vw_hex": "🔍 Переглянути ціль у пам'яті (Hex Dump)",
+    "ctx_vw_inspect": "📋 Інспектувати ціль наживо (ASCII / Hex / Вказівники)",
+    "ctx_vw_jump": "↗ Перейти до цієї інструкції",
+    "ctx_vw_nop": "⊘ Замінити інструкцію на NOP",
+    "ctx_wp_add": "👁 Додати Watchpoint",
+    "di_acc_hdr": "🔎 Інструкції, що звертаються до змінної (подвійний клік = до коду)",
+    "di_all_active": "• Повністю активна (читання, запис і порівняння).",
+    "di_ascii_lbl": "ASCII / Рядок",
+    "di_beh_hdr": "🧠 Аналіз поведінки (Що робить / Чого НЕ робить)",
+    "di_btn_close": "Закрити",
+    "di_btn_hex": "🔢 Hex-редактор",
+    "di_btn_refresh": "🔄 Оновити RAM",
+    "di_btn_rename": "🏷 Перейменувати",
+    "di_btn_who": "🔎 Хто звертається (Live)",
+    "di_bytes_read": "Прочитано {n} байт",
+    "di_bytes_until_nul": "{n} байт до \\0",
+    "di_col_addr": "Адреса",
+    "di_col_desc": "Опис",
+    "di_col_func": "Функція",
+    "di_col_insn": "Інструкція",
+    "di_col_note": "Деталі / Розв'язання",
+    "di_col_type": "Тип",
+    "di_col_val": "Поточне значення",
+    "di_does_addr": "• Адреса передається як вказівник (`lea`) у {n} місцях.",
+    "di_does_cmp": "• Використовується у {n} ПОРІВНЯННЯХ (cmp/test).",
+    "di_does_fptr": "• Викликається опосередковано як ВКАЗІВНИК НА ФУНКЦІЮ (call/jmp [addr]).",
+    "di_does_funcs": "• Задіяні функції ({n}): {funcs}",
+    "di_does_hdr": "✅ ЩО РОБИТЬ:",
+    "di_does_not_hdr": "⛔ ЧОГО НЕ РОБИТЬ:",
+    "di_does_read": "• ЧИТАЄТЬСЯ в {n} місцях.",
+    "di_does_write": "• ЗАПИСУЄТЬСЯ/ЗМІНЮЄТЬСЯ в {tot} місцях ({w} записів, {m} змін на місці).",
+    "di_guess_ascii": "🔤 Буфер ASCII-рядка (\"{val}\")",
+    "di_guess_got": "📋 Таблиця GOT / IAT ({sec} — вказівник зовнішньої функції)",
+    "di_guess_hash": "🔐 Можливий хеш / ключ / зашифровані дані ({n} унікальних байт)",
+    "di_guess_node": "🌳 Можливий вузол дерева / списку ({n} вказівників у {offs})",
+    "di_guess_ptr": "🧱 Структура зі вказівником у +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Скаляр / Лічильник / Числовий масив",
+    "di_guess_strarr": "🔤 Масив рядків (`char *[]`, {n} вказівників)",
+    "di_guess_vtable": "⚡ VTable / Таблиця функцій ({n} вказівників коду)",
+    "di_meta_fmt": "Оригінал: {orig}  |  Стат.: {st}  |  Runtime: {rt}  |  Секція: {sec}  |  Розмір: {sz}",
+    "di_none_op": "• Операцій не виявлено.",
+    "di_not_cmp": "• НЕ використовується напряму в інструкціях cmp/test.",
+    "di_not_fptr": "• НЕ викликається напряму як вказівник на функцію.",
+    "di_not_read": "• Прямих читань у статичному дизасемблері не знайдено.",
+    "di_not_refs": "• Прямих статичних посилань не знайдено.",
+    "di_not_write": "• НІКОЛИ не записується напряму статичним кодом.",
+    "di_ptr_data": "📦 Вказує на дані: {name}",
+    "di_ptr_func": "⚡ Вказує на функцію: {name}",
+    "di_ptr_near": "🔗 Внутрішній вказівник (та сама область RAM — подвійний клік)",
+    "di_ptr_null": "Нульова адреса (NULL)",
+    "di_ptr_scalar": "Числове значення / не вказівник",
+    "di_ptr_str": "🔤 Вказує на рядок: \"{val}\"",
+    "di_src_lbl": "Джерело",
+    "di_start_gdb_hint": "Запустіть GDB для читання значення з RAM",
+    "di_struct_hint": "Евристика 64Б + посилання",
+    "di_struct_lbl": "🧩 Виявлена структура",
+    "di_title": "📋 Деталі змінної — {name} ({addr})",
+    "di_unmapped": "(не відображено на диску / неініціалізована .bss)",
+    "di_val_hdr": "📦 Поточний вміст",
+    "di_val_hdr_src": "📦 Поточний вміст — {src}",
+    "dlg_ghidra_prof_title": "⚙ Профілі декомпілятора Ghidra",
+    "dlg_libs_add": "+ Додати .so…",
+    "dlg_libs_apply": "⚡ Застосувати та запустити GDB",
+    "dlg_libs_hint": "Виберіть один або кілька файлів бібліотек (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Виявлено відсутні бібліотеки: {libs}",
+    "dlg_libs_remove": "✕ Видалити",
+    "dlg_libs_title": "📚 Спільні бібліотеки (.so) — {name}",
+    "dlg_rename_hdr": "Виберіть елемент для перейменування (залиште порожнім для скидання):",
+    "dlg_rename_new": "Нова назва:",
+    "dlg_rename_reset": "Відновити оригінал",
+    "dlg_rename_title": "Перейменувати Символ / Змінну / Мітку [N]",
+    "dlg_snap_title": "📸 Знімок і порівняння стану (Регістри / Прапори / Пам'ять)",
+    "dlg_struct_new": "Нова структура",
+    "dlg_struct_title": "🧱 Редактор C-структур",
+    "dlg_who_title": "🔎 Хто звертається до: {target}",
+    "err_detail_lbl": "Деталі",
+    "err_solution_lbl": "Рішення",
+    "frame_live": "2. Живий перегляд ($rip)",
+    "frame_map": "1. Карта процесу в RAM (GDB | >>> Зелений = RIP | Червоний = BP)",
+    "lbl_addr_reg": "Адреса / Рег:",
+    "lbl_args": "Аргум:",
+    "lbl_filter": "Фільтр:",
+    "lbl_func": "Функц:",
+    "mode_dynamic": "⚡ Динаміка GDB",
+    "mode_static": "📘 Статика ELF",
+    "mp_btn_apply": "Застосувати",
+    "msg_branch_default": "РОЗГАЛУЖЕННЯ: Натисніть на інструкцію зліва для перегляду.",
+    "msg_next_default": "НАСТУПНА ДІЯ: Відкрийте ELF-файл для завантаження карти з GDB.",
+    "no_binary": "Файл не відкрито",
+    "qa_comment": "💬 Коментар [;]",
+    "qa_rename": "🏷 Перейменувати [N]",
+    "ren_cur_func": "Поточна функція: {name} ({addr})",
+    "ren_func": "Функція: {name} ({addr})",
+    "ren_func_here": "Функція за цією адресою: {name} ({addr})",
+    "ren_global_data": "Глобальна адреса / дані: {addr}{sec} ({cur})",
+    "ren_global_rip": "Глобальний / RIP-rel символ: {addr}{sec} ({cur})",
+    "ren_jump_label": "Мітка переходу: {name} ({addr})",
+    "ren_label_here": "Мітка на цьому рядку ({addr})",
+    "ren_no_alias": "без псевдоніма",
+    "ren_stack_var": "Стекова змінна {tok} у {owner} ({alias})",
+    "ren_target_func": "Цільова функція: {name} ({addr})",
+    "set_auto_decomp": "Автоматично декомпілювати в Ghidra при відкритті",
+    "set_bin_dir": "Папка файлів:",
+    "set_browse": "Огляд...",
+    "set_dark": "Темна (Чорна)",
+    "set_font": "Розмір шрифту:",
+    "set_fullscreen": "Запускати на весь екран (F11)",
+    "set_lang": "Мова інтерфейсу:",
+    "set_light": "Світла (Біла)",
+    "set_sec_beh": "Аналіз і Ghidra",
+    "set_sec_paths": "Збережені шляхи",
+    "set_sec_ui": "Вигляд, тема та мова",
+    "set_theme": "Кольорова тема:",
+    "set_timeout": "Таймаут Ghidra (сек):",
+    "set_title": "Налаштування — conf/settings.json",
+    "tab_bp": "Точки зупинки",
+    "tab_c_code": "Код C (Ghidra)",
+    "tab_dump": "Hex-дамп",
+    "tab_gdb_console": "Консоль GDB",
+    "tab_patch_mgr": "Менеджер патчів",
+    "tab_prog_io": "Термінал програми (STDIN/STDOUT)",
+    "tab_regs": "Регістри та прапори CPU",
+    "tab_saves": "Збереження",
+    "tab_stack": "Стек ($rsp)",
+    "tab_strings": "Рядки",
+    "va_flt_all": "Усі",
+    "va_flt_reads": "👁 Читання / Порівняння",
+    "va_flt_writes": "✏ Запис / Зміна",
+    "welcome_cta": "📂 Відкрити ELF-файл…",
+    "wp_btn_create": "Створити Watchpoint",
+    "wp_mode_access": "Читання/Запис (awatch)",
+    "wp_mode_read": "Читання (rwatch)",
+    "wp_mode_write": "Запис (watch)",
+    "wp_title": "Додати Watchpoint (Апаратний / Пам'ять)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Нерідна архітектура ЦП"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Пошкоджений JSON-файл налаштувань/проєкту"
+    },
+    "EMPTY_FILE": {
+      "title": "Порожній файл (0 байт)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Файл не знайдено"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Процес виконується (не на паузі)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB не встановлено"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "Сесію GDB завершено"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless не знайдено"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Помилка компіляції Java-скрипту у Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Перевищено таймаут декомпіляції Ghidra"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Несумісна версія GLIBC"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Досягнуто ліміт апаратних watchpoint (макс. 4)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Недійсний формат або пошкоджені заголовки"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Вибрано папку замість бінарного файлу"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Невідображена або нечитабельна адреса пам'яті"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Відсутня спільна бібліотека (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Бінарник без символів налагодження (stripped)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Невірний синтаксис асемблерної інструкції"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Патч довший за вихідну інструкцію"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Відсутній дозвіл на виконання (+x)"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine не налаштовано"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace заблоковано (Yama / антиналагодження)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Помилка віддаленого з'єднання GDB"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Значення пошуку несумісне з обраним типом"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Скрипт запущено без завантаженого файлу"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Помилка виконання у Python-скрипті"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Синтаксична помилка у Python-скрипті"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Невизначена змінна або атрибут у скрипті"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Аварійне завершення: SIGABRT (стек / купа / assert)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Арифметична помилка (SIGFPE — ділення на нуль)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Неприпустима інструкція (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Збій: помилка сегментації (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Текстовий файл або скрипт (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Дамп/експорт виконано до розшифрування OEP"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX не встановлено"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Апаратний watchpoint потребує активної сесії GDB"
+    }
+  }
+}

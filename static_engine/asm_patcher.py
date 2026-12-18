@@ -51,7 +51,9 @@ class AsmPatcher:
         if not addr_int:
             return None
 
-        m = re.match(r"^([a-zA-Z]+)\s+(?:(?:short|near)\s+)?(?:0x)?([0-9a-fA-F]+)$", clean_insn)
+        # Rimuove eventuali suffissi simbolici `<main+0x10>` o commenti `# ...` copiati dal disassembly
+        stripped = re.sub(r"\s*(?:<[^>]+>|#.*|;.*)$", "", clean_insn).strip()
+        m = re.match(r"^([a-zA-Z]+)\s+(?:(?:short|near)\s+)?(?:0x)?([0-9a-fA-F]+)$", stripped)
         if not m:
             return None
 
@@ -123,21 +125,25 @@ class AsmPatcher:
             with open(src_path, "w", encoding="utf-8") as f:
                 f.write(asm_source)
 
-            proc_as = subprocess.run(["as", "--64", "-o", obj_path, src_path], capture_output=True, text=True)
+            proc_as = subprocess.run(["as", "--64", "--fatal-warnings", "-o", obj_path, src_path], capture_output=True, text=True)
             if proc_as.returncode != 0:
                 err = "\n".join(proc_as.stderr.splitlines()[:4])
                 return False, f"Errore sintassi Assembly:\n{err}"
 
-            # Linka in ELF (NON --oformat=binary!) per risolvere eventuali salti/call senza aggiungere zeri
+            # Linka in ELF (NON --oformat=binary!) per risolvere eventuali salti/call senza aggiungere zeri.
+            # Se il linking fallisce (simbolo inesistente o salto fuori range ±2GB), blocca subito invece di emettere E9 00 00 00 00!
             target_for_objcopy = obj_path
-            if shutil.which("ld") and addr_int:
+            if shutil.which("ld"):
+                link_base = addr_int if addr_int else 0x400000
                 proc_ld = subprocess.run(
-                    ["ld", "-Ttext", hex(addr_int), "-e", "_start", "-o", elf_path, obj_path],
+                    ["ld", "-Ttext", hex(link_base), "-e", "_start", "-o", elf_path, obj_path],
                     capture_output=True,
                     text=True,
                 )
-                if proc_ld.returncode == 0 and os.path.isfile(elf_path):
-                    target_for_objcopy = elf_path
+                if proc_ld.returncode != 0 or not os.path.isfile(elf_path):
+                    err = "\n".join(proc_ld.stderr.splitlines()[:4]) or "Rilocazione non risolta o fuori range."
+                    return False, f"Errore risoluzione indirizzo/simbolo:\n{err}"
+                target_for_objcopy = elf_path
 
             # Estrae SOLO i byte puri di .text
             proc_oc = subprocess.run(

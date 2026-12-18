@@ -1,0 +1,354 @@
+{
+  "_meta": {
+    "code": "ko",
+    "name": "한국어",
+    "order": 9
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 포인터",
+    "acc_badge_compare": "⚖ 비교",
+    "acc_badge_modify": "⚡ 수정",
+    "acc_badge_read": "👁 읽기",
+    "acc_badge_write": "✏ 쓰기",
+    "btn_back": "← 뒤로",
+    "btn_cancel": "취소 [Esc]",
+    "btn_clear": "🧹 지우기",
+    "btn_commands": "☰ 명령어",
+    "btn_continue": "▶ 계속 [F9]",
+    "btn_decompile": "⚙ 디컴파일 (Ghidra)",
+    "btn_delete": "삭제",
+    "btn_disable": "비활성화",
+    "btn_enable": "활성화",
+    "btn_find": "찾기",
+    "btn_fullscreen": "⛶ 전체화면 [F11]",
+    "btn_funcs_toggle": "☰ 함수",
+    "btn_ghidra_path": "Ghidra 경로...",
+    "btn_goto": "이동",
+    "btn_inspect": "검사",
+    "btn_nexti": "⤵ 스텝 오버 (ni) [F8]",
+    "btn_open": "📂 바이너리 열기",
+    "btn_pause": "⏸ 일시정지 [F6]",
+    "btn_restart": "↺ 엔트리 재시작",
+    "btn_save": "저장 [Enter]",
+    "btn_save_del": "✕ 제거 및 복원",
+    "btn_save_export": "💾 패치된 ELF 내보내기",
+    "btn_save_reset": "↺ 전체 초기화",
+    "btn_save_toggle": "⏯ 켜기 / 끄기 (ON/OFF)",
+    "btn_send": "전송",
+    "btn_settings": "⚙ 설정",
+    "btn_stepi": "↓ 스텝 인 (si) [F7]",
+    "chk_follow_rip": "RIP 추적",
+    "col_addr": "주소",
+    "col_func": "함수",
+    "ctx_bp_here": "● 여기에 중단점 설정",
+    "ctx_bp_next": "⏭ 다음 명령에 중단점 (+1)",
+    "ctx_c_func_rename": "✏ 함수 이름 변경 (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 이 함수의 XREFs 찾기 [X]",
+    "ctx_c_sym_rename": "✏ 심볼 / 변수 이름 변경 (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 변수에 워치포인트 추가",
+    "ctx_c_sym_xrefs": "🔍 이 심볼의 XREFs 찾기 [X]",
+    "ctx_data_details": "📋 전체 상세 및 내용 (동작 / 값)...",
+    "ctx_data_hex": "🔢 Hex 편집기에서 열기",
+    "ctx_data_rename": "🏷 데이터 / 포인터 이름 변경 [N]",
+    "ctx_data_xrefs": "🔍 XREFs 찾기 [X]",
+    "ctx_dump_edit": "✏ 바이트 수정 (RAM / 오프라인 ELF)",
+    "ctx_dump_highlight": "🎯 코드에서 주소 강조",
+    "ctx_func_bp": "● 진입점 브레이크포인트 전환 [F2]",
+    "ctx_func_cfg": "🕸 CFG 그래프 열기 [Space]",
+    "ctx_func_dyn": "⚡ 동적 뷰에서 함수로 이동",
+    "ctx_func_hex": "🔍 Hex 덤프에서 보기",
+    "ctx_func_rename": "✏ 함수 이름 변경 [N]",
+    "ctx_go_false": "↓ FALSE 분기 이동 (+1)",
+    "ctx_go_rip": "🎯 현재 GDB RIP로 돌아가기",
+    "ctx_go_true": "↗ TRUE 분기 / Call 이동",
+    "ctx_imp_bp": "● PLT 스텁 브레이크포인트 전환 [F2]",
+    "ctx_imp_plt": "↗ 디스어셈블리의 PLT 스텁으로 이동",
+    "ctx_imp_xrefs": "🔍 모든 호출자 찾기 (XREFs) [X]",
+    "ctx_reg_edit": "✏ 레지스터 값 수정",
+    "ctx_reg_hex": "🔍 Hex 덤프에서 주소 따라가기",
+    "ctx_reg_wp": "👁 주소에 워치포인트 추가",
+    "ctx_run_here": "▶ 여기까지 실행",
+    "ctx_scan_write": "✏ RAM 값 수정",
+    "ctx_str_hex": "🔍 Hex 덤프에서 문자열 보기",
+    "ctx_str_rename": "🏷 문자열 레이블 이름 변경 [N]",
+    "ctx_str_xrefs": "🔍 이 문자열의 XREFs 찾기 [X]",
+    "ctx_struct_who": "🔎 누가 이 필드에 접근하나요?",
+    "ctx_struct_wp": "👁 필드에 워치포인트",
+    "ctx_vw_bp": "● 이 명령에 브레이크포인트",
+    "ctx_vw_hex": "🔍 메모리에서 대상 / Flag 보기 (Hex Dump)",
+    "ctx_vw_inspect": "📋 라이브 대상 검사 (ASCII / Hex / 포인터)",
+    "ctx_vw_jump": "↗ 디스어셈블리의 이 명령으로 이동",
+    "ctx_vw_nop": "⊘ 명령을 NOP로 교체",
+    "ctx_wp_add": "👁 워치포인트 추가",
+    "di_acc_hdr": "🔎 이 변수에 접근하는 명령어 (더블클릭 = 코드 이동)",
+    "di_all_active": "• 모두 활성 (읽기, 쓰기, 비교 사용).",
+    "di_ascii_lbl": "ASCII / 문자열",
+    "di_beh_hdr": "🧠 동작 분석 (수행하는 작업 / 수행하지 않는 작업)",
+    "di_btn_close": "닫기",
+    "di_btn_hex": "🔢 Hex 편집기",
+    "di_btn_refresh": "🔄 RAM 새로고침",
+    "di_btn_rename": "🏷 이름 변경",
+    "di_btn_who": "🔎 접근 추적 (라이브)",
+    "di_btn_wp": "👁 워치포인트",
+    "di_bytes_read": "{n}바이트 읽음",
+    "di_bytes_until_nul": "\\0까지 {n}바이트",
+    "di_col_addr": "주소",
+    "di_col_desc": "설명",
+    "di_col_func": "함수",
+    "di_col_insn": "명령어",
+    "di_col_note": "상세 / 해석",
+    "di_col_type": "타입",
+    "di_col_val": "현재 값",
+    "di_does_addr": "• {n}곳에서 포인터(`lea`)로 주소 전달됨 (예: printf/scanf 인자).",
+    "di_does_cmp": "• {n}회 비교/조건문 (cmp/test)에 사용됨 (플래그/카운터 가능성).",
+    "di_does_fptr": "• 함수 포인터로 간접 호출됩니다 (call/jmp [addr]).",
+    "di_does_funcs": "• 관련 함수 ({n}): {funcs}",
+    "di_does_hdr": "✅ 수행하는 작업:",
+    "di_does_not_hdr": "⛔ 수행하지 않는 작업:",
+    "di_does_read": "• {n}곳에서 읽힘.",
+    "di_does_write": "• {tot}곳에서 쓰기/수정됨 (쓰기 {w}회, 제자리 수정 {m}회).",
+    "di_guess_ascii": "🔤 ASCII 문자열 버퍼 (\"{val}\")",
+    "di_guess_got": "📋 GOT / IAT 테이블 ({sec} — 외부 함수 포인터)",
+    "di_guess_hash": "🔐 해시 / 키 / 암호화 데이터 가능성 (앞 32B 중 {n}개 고유 바이트)",
+    "di_guess_node": "🌳 트리 / 연결 리스트 노드 가능성 ({offs}에 {n}개 포인터 — 더블클릭으로 탐색!)",
+    "di_guess_ptr": "🧱 +0x{off:02x}에 포인터가 있는 구조체 ({note})",
+    "di_guess_scalar": "🔢 스칼라 / 카운터 / 숫자 배열",
+    "di_guess_strarr": "🔤 문자열 배열 (`char *[]`, {n}개 포인터)",
+    "di_guess_vtable": "⚡ VTable / 함수 테이블 ({n}개 코드 포인터)",
+    "di_meta_fmt": "원본: {orig}  |  정적: {st}  |  런타임: {rt}  |  섹션: {sec}  |  크기: {sz}",
+    "di_none_op": "• 감지된 작업이 없습니다.",
+    "di_not_cmp": "• cmp/test 명령에 직접 사용되지 않음.",
+    "di_not_fptr": "• 함수 포인터로 직접 호출되지 않습니다.",
+    "di_not_read": "• 정적 디스어셈블리에서 직접 읽기가 감지되지 않음.",
+    "di_not_refs": "• 직접적인 정적 코드 참조가 없습니다.",
+    "di_not_write": "• 정적 코드에서 직접 쓰지 않음 (상수, .rodata 또는 포인터/런타임 수정).",
+    "di_ptr_data": "📦 데이터 가리킴: {name}",
+    "di_ptr_func": "⚡ 함수 가리킴: {name}",
+    "di_ptr_near": "🔗 내부 포인터 (동일 RAM/데이터 영역 — 더블클릭하여 이동)",
+    "di_ptr_null": "널 주소 (NULL)",
+    "di_ptr_scalar": "숫자 값 / 포인터 아님",
+    "di_ptr_str": "🔤 문자열 가리킴: \"{val}\"",
+    "di_src_lbl": "소스",
+    "di_start_gdb_hint": "RAM 값을 읽으려면 GDB를 시작하세요",
+    "di_struct_hint": "64B + 참조 휴리스틱",
+    "di_struct_lbl": "🧩 감지된 구조",
+    "di_title": "📋 변수 상세 — {name} ({addr})",
+    "di_unmapped": "(디스크 미매핑 / 초기화되지 않은 .bss)",
+    "di_val_hdr": "📦 현재 내용",
+    "di_val_hdr_src": "📦 현재 내용 — {src}",
+    "dlg_ghidra_prof_title": "⚙ Ghidra 디컴파일러 프로필",
+    "dlg_libs_add": "+ .so 추가…",
+    "dlg_libs_apply": "⚡ 적용 및 GDB 시작",
+    "dlg_libs_hint": "라이브러리 파일 (.so / .so.*)을 선택하세요:",
+    "dlg_libs_missing": "⚠ 누락된 공유 라이브러리 감지: {libs}",
+    "dlg_libs_remove": "✕ 제거",
+    "dlg_libs_title": "📚 공유 라이브러리 (.so) — {name}",
+    "dlg_ren_data_title": "전역 변수 이름 변경 [N]",
+    "dlg_ren_func_title": "함수 이름 변경 [N]",
+    "dlg_rename_hdr": "이름을 변경할 항목을 선택하세요 (비워 두면 원래 이름으로 복원):",
+    "dlg_rename_new": "새 이름:",
+    "dlg_rename_reset": "원래 이름 복원",
+    "dlg_rename_title": "심볼 / 변수 / 레이블 이름 변경 [N]",
+    "dlg_snap_title": "📸 상태 스냅샷 & 비교 (레지스터 / 플래그 / 메모리)",
+    "dlg_struct_new": "새 구조체",
+    "dlg_struct_title": "🧱 C 구조체 편집기",
+    "dlg_who_title": "🔎 접근 대상: {target}",
+    "err_detail_lbl": "세부 정보",
+    "err_solution_lbl": "해결 방법",
+    "frame_live": "2. 라이브 뷰 ($rip — 축소)",
+    "frame_map": "1. RAM 프로세스 맵 (GDB | >>> 초록 = RIP | 빨강 = BP | 우클릭 = 메뉴)",
+    "gdb_inactive": "○ GDB 대기",
+    "gef_btn_create": "🧬 생성",
+    "gef_btn_decode": "🔓 디코드",
+    "lbl_addr_reg": "주소 / Reg:",
+    "lbl_args": "인자:",
+    "lbl_filter": "필터:",
+    "lbl_func": "함수:",
+    "lbl_funcs_hdr": "함수",
+    "mode_dynamic": "⚡ 동적 GDB",
+    "mode_static": "📘 정적 ELF",
+    "mp_btn_apply": "적용",
+    "mp_title": "메모리 바이트 편집",
+    "msg_branch_default": "분기: 왼쪽 명령어를 클릭하여 TRUE/FALSE 대상을 확인하세요.",
+    "msg_next_default": "다음 작업: ELF 바이너리를 열어 GDB RAM 맵을 로드하세요.",
+    "ng_btn_refresh": "🔄 분석",
+    "ng_col_callers": "호출 함수",
+    "ng_col_ops": "작업",
+    "ng_col_var": "변수 / 데이터",
+    "no_binary": "파일 없음",
+    "py_btn_clear": "🧹 지우기",
+    "py_btn_load": "불러오기",
+    "py_btn_run": "▶ 실행 (Ctrl+Enter)",
+    "qa_comment": "💬 주석 [;]",
+    "qa_rename": "🏷 이름 변경 [N]",
+    "ren_cur_func": "현재 함수: {name} ({addr})",
+    "ren_func": "함수: {name} ({addr})",
+    "ren_func_here": "이 주소의 함수: {name} ({addr})",
+    "ren_global_data": "전역 / 데이터 주소: {addr}{sec} ({cur})",
+    "ren_global_rip": "전역 / RIP-상대 심볼: {addr}{sec} ({cur})",
+    "ren_jump_label": "점프 레이블: {name} ({addr})",
+    "ren_label_here": "이 줄의 레이블 ({addr})",
+    "ren_no_alias": "별칭 없음",
+    "ren_stack_var": "스택 변수 {tok} ({owner} / {alias})",
+    "ren_target_func": "대상 함수: {name} ({addr})",
+    "sc_btn_unk": "❓ 알 수 없음",
+    "sc_chk_all_ram": "전체 RAM (RO+RW)",
+    "set_auto_decomp": "파일 열 때 자동으로 Ghidra 디컴파일",
+    "set_bin_dir": "바이너리 폴더:",
+    "set_browse": "찾아보기...",
+    "set_dark": "다크 (검정)",
+    "set_font": "글꼴 크기:",
+    "set_fullscreen": "전체화면으로 시작 (F11)",
+    "set_lang": "언어:",
+    "set_light": "라이트 (흰색)",
+    "set_sec_beh": "분석 및 Ghidra",
+    "set_sec_paths": "저장된 경로",
+    "set_sec_ui": "모양, 테마 및 언어",
+    "set_theme": "색상 모드:",
+    "set_timeout": "Ghidra 제한시간 (초):",
+    "set_title": "설정 — conf/settings.json",
+    "subtab_globals_used": "📦 사용된 전역 변수",
+    "subtab_network": "🌐 네트워크 활동",
+    "tab_bp": "중단점",
+    "tab_c_code": "C 코드 (Ghidra)",
+    "tab_dump": "Hex 덤프",
+    "tab_gdb_console": "GDB 콘솔",
+    "tab_net_globals": "네트워크 & 전역 변수",
+    "tab_patch_mgr": "패치 매니저",
+    "tab_prog_io": "프로그램 터미널 (STDIN/STDOUT)",
+    "tab_regs": "CPU 레지스터 및 플래그",
+    "tab_saves": "저장됨",
+    "tab_stack": "스택 ($rsp)",
+    "tab_strings": "문자열",
+    "unp_btn_analyze": "🔎 패커 분석",
+    "unp_btn_upx": "🔓 UPX 언팩",
+    "va_btn_clear": "🧹 지우기",
+    "va_btn_close": "닫기 [Esc]",
+    "va_btn_stop": "⏹ 중지",
+    "va_flt_addr": "🔗 포인터 (LEA)",
+    "va_flt_all": "전체",
+    "va_flt_reads": "👁 읽기 / 비교",
+    "va_flt_writes": "✏ 쓰기 / 수정",
+    "va_lbl_filter": "필터:",
+    "va_tab_live": "⚡ 라이브 모니터 (Watchpoint)",
+    "va_tab_static": "📘 정적 접근 ({n})",
+    "va_var_lbl": "🔎 변수: {target}",
+    "welcome_cta": "📂 ELF 실행 파일 열기…",
+    "wp_btn_create": "워치포인트 생성",
+    "wp_lbl_size": "크기:",
+    "wp_mode_access": "읽기/쓰기 (awatch)",
+    "wp_mode_read": "읽기 (rwatch)",
+    "wp_mode_write": "쓰기 (watch)",
+    "wp_title": "워치포인트 추가 (하드웨어 / 메모리)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "비네이티브 CPU 아키텍처"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "손상된 JSON 설정/프로젝트 파일"
+    },
+    "EMPTY_FILE": {
+      "title": "빈 파일 (0 바이트)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "파일을 찾을 수 없음"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "프로세스가 실행 중임 (일시 중지 안 됨)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB가 설치되지 않음"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "GDB 세션이 종료됨"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless를 찾을 수 없음"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Ghidra Headless Java 스크립트 컴파일 오류"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Ghidra 디컴파일 시간 초과"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "호환되지 않는 GLIBC 버전"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "CPU 하드웨어 워치포인트 한도 도달 (x86-64 최대 4개)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "잘못된 바이너리 형식 또는 손상된 헤더"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "바이너리 대신 폴더가 선택됨"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "매핑되지 않거나 읽을 수 없는 메모리 주소"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "공유 라이브러리(.so / .dll) 누락"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "스트립된 바이너리 (디버그 심볼 없음)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "잘못된 어셈블리 명령어 구문"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "패치가 원본 명령어보다 큼"
+    },
+    "PERMISSION_DENIED": {
+      "title": "실행 권한(+x) 없음"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine이 구성되지 않음"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace 차단됨 (Yama / 안티디버그)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "원격 GDB 연결 실패"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "검색 값이 선택한 타입과 호환되지 않음"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "바이너리 없이 스크립트 실행됨"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Python 스크립트 런타임 예외"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Python 스크립트 구문 오류"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "스크립트에 정의되지 않은 변수 또는 속성"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "중단: SIGABRT (스택 스매싱 / 힙 손상 / assert)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "산술 오류 (SIGFPE — 0으로 나누기)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "잘못된 명령어 (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "충돌: 세그먼테이션 오류 (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "텍스트 파일 또는 스크립트 (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "OEP 복호화 전에 덤프/내보내기 실행됨"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX가 설치되지 않음"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "하드웨어 워치포인트는 활성 GDB 세션이 필요함"
+    }
+  }
+}

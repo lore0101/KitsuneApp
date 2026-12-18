@@ -9,6 +9,7 @@ Supporta:
 
 from dataclasses import dataclass
 import json
+import math
 import struct
 from typing import Dict, List, Optional, Tuple
 
@@ -84,9 +85,17 @@ class MemScanEngine:
         s = val_str.strip()
         if vtype in ("f32", "f64"):
             num = float(s)
-            return struct.pack(fmt, num)
+            if not math.isfinite(num):
+                raise ValueError(f"Valore float non finito ({val_str!r}) non supportato per la scansione.")
+            try:
+                return struct.pack(fmt, num)
+            except (struct.error, OverflowError) as exc:
+                raise ValueError(f"Valore {val_str!r} fuori range per '{vtype}': {exc}") from exc
         num_i = int(s, 0)
-        return struct.pack(fmt, num_i)
+        try:
+            return struct.pack(fmt, num_i)
+        except (struct.error, OverflowError) as exc:
+            raise ValueError(f"Valore {val_str!r} fuori range per '{vtype}': {exc}") from exc
 
     @staticmethod
     def expand_all_patterns(val_str: str) -> List[Tuple[str, bytes]]:
@@ -265,7 +274,7 @@ class MemScanEngine:
         # Scansiona i segmenti/sezioni in addr_mapper
         segments = getattr(addr_mapper, "segments", []) or []
         for seg in segments:
-            seg_size = min(seg.file_size, 4 * 1024 * 1024)
+            seg_size = min(getattr(seg, "filesz", 0), 4 * 1024 * 1024)
             if seg_size < 1:
                 continue
             _, chunk, _ = HexInspector.read_effective_bytes(addr_mapper, project_db, seg.vaddr, seg_size)
@@ -309,8 +318,9 @@ class MemScanEngine:
         vtype: str,
         max_hits: int = 500,
         extra_regions: Optional[List[Tuple[int, int, str]]] = None,
+        include_readonly: bool = True,
     ) -> str:
-        """Costruisce comando GDB Python strutturato per First Scan in RAM live (supporta 'all' e regioni PE Windows)."""
+        """Costruisce comando GDB Python strutturato per First Scan in RAM live (supporta 'all', RO+RW e regioni PE)."""
         self.unknown_active = False
         vtype_norm = (vtype or "i32").strip().lower()
         patterns = (
@@ -320,6 +330,7 @@ class MemScanEngine:
         )
         patterns_json = json.dumps(patterns)
         extra_json = json.dumps(extra_regions or [])
+        inc_ro = bool(include_readonly)
         py_body = f"""
 import gdb, os, json
 inf = gdb.selected_inferior()
@@ -331,6 +342,7 @@ else:
     extra_regs = [(int(a), int(b), str(n)) for a, b, n in json.loads({extra_json!r})]
     vtype = {vtype_norm!r}
     max_hits = {int(max_hits)}
+    inc_ro = {inc_ro!r}
     regions = list(extra_regs)
     seen_rng = set((a, b) for a, b, _ in regions)
     maps_path = f'/proc/{{pid}}/maps'
@@ -341,7 +353,9 @@ else:
                 if len(parts) < 2:
                     continue
                 perms = parts[1]
-                if 'r' not in perms or 'w' not in perms:
+                if 'r' not in perms:
+                    continue
+                if not inc_ro and 'w' not in perms:
                     continue
                 rng = parts[0].split('-')
                 if len(rng) != 2:
@@ -542,7 +556,7 @@ else:
             return 0
         total = 0
         for seg in getattr(addr_mapper, "segments", []) or []:
-            sz = min(seg.file_size, 2 * 1024 * 1024)
+            sz = min(getattr(seg, "filesz", 0), 2 * 1024 * 1024)
             if sz <= 0:
                 continue
             _, chunk, _ = HexInspector.read_effective_bytes(addr_mapper, project_db, seg.vaddr, sz)

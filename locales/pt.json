@@ -1,0 +1,377 @@
+{
+  "_meta": {
+    "code": "pt",
+    "name": "Português",
+    "order": 6
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 PONTEIRO",
+    "acc_badge_compare": "⚖ COMPARA",
+    "acc_badge_modify": "⚡ MODIFICA",
+    "acc_badge_read": "👁 LÊ",
+    "acc_badge_write": "✏ ESCREVE",
+    "btn_add_libs": "📚 Bibliotecas (.so)…",
+    "btn_back": "← Voltar",
+    "btn_cancel": "Cancelar [Esc]",
+    "btn_clear": "🧹 Limpar",
+    "btn_commands": "☰ Comandos",
+    "btn_continue": "▶ Continuar [F9]",
+    "btn_decompile": "⚙ Descompilar (Ghidra)",
+    "btn_delete": "Excluir",
+    "btn_disable": "Desativar",
+    "btn_enable": "Ativar",
+    "btn_find": "Buscar",
+    "btn_fullscreen": "⛶ Tela Cheia [F11]",
+    "btn_funcs_toggle": "☰ Funções",
+    "btn_ghidra_path": "Caminho Ghidra...",
+    "btn_ghidra_profiles": "⚙ Perfis",
+    "btn_goto": "Ir para",
+    "btn_inspect": "Inspecionar",
+    "btn_nexti": "⤵ Avançar 1 (ni) [F8]",
+    "btn_open": "📂 Abrir Binário",
+    "btn_pause": "⏸ Pausar [F6]",
+    "btn_restart": "↺ Reiniciar Entry",
+    "btn_save": "Salvar [Enter]",
+    "btn_save_del": "✕ Remover e Restaurar",
+    "btn_save_export": "💾 Exportar ELF",
+    "btn_save_reset": "↺ Redefinir Tudo",
+    "btn_save_toggle": "⏯ Ativar / Desativar (ON/OFF)",
+    "btn_send": "Enviar",
+    "btn_settings": "⚙ Configurações",
+    "btn_snap_diff": "🔀 Diff Estado",
+    "btn_snapshot": "📸 Captura",
+    "btn_stepi": "↓ Entrar (si) [F7]",
+    "btn_stop_wp": "🛑 Parar WP",
+    "btn_view_cfg": "🕸 Grafo CFG",
+    "cfg_btn_fit": "⊡ Ajustar",
+    "cfg_edge_false": "FALSO",
+    "cfg_edge_true": "VERDADEIRO",
+    "chk_follow_rip": "Seguir RIP",
+    "col_addr": "Endereço",
+    "col_func": "Função",
+    "col_val_hex": "Valor Hex",
+    "ctx_add_wp": "👁 Adicionar Watchpoint no endereço",
+    "ctx_bp_here": "● Colocar Breakpoint aqui",
+    "ctx_bp_next": "⏭ Breakpoint na Próxima (+1)",
+    "ctx_c_func_rename": "✏ Renomear função (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Encontrar XREFs para esta função [X]",
+    "ctx_c_sym_rename": "✏ Renomear símbolo / variável (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Adicionar Watchpoint na variável",
+    "ctx_c_sym_xrefs": "🔍 Encontrar XREFs para este símbolo [X]",
+    "ctx_data_details": "📋 Detalhes e Conteúdo Completo (O que faz / Valor)...",
+    "ctx_data_hex": "🔢 Abrir no Editor Hex",
+    "ctx_data_rename": "🏷 Renomear Dado / Ponteiro [N]",
+    "ctx_data_xrefs": "🔍 Encontrar XREFs [X]",
+    "ctx_dump_edit": "✏ Editar bytes (RAM / ELF Offline)",
+    "ctx_dump_highlight": "🎯 Destacar endereço no código",
+    "ctx_func_bp": "● Alternar Breakpoint na entrada [F2]",
+    "ctx_func_cfg": "🕸 Abrir Grafo CFG [Espaço]",
+    "ctx_func_dyn": "⚡ Ir para função na Vista Dinâmica",
+    "ctx_func_hex": "🔍 Mostrar no Hex Dump",
+    "ctx_func_rename": "✏ Renomear função [N]",
+    "ctx_go_false": "↓ Ir para Ramo FALSO (+1)",
+    "ctx_go_rip": "🎯 Voltar ao RIP do GDB ($rip)",
+    "ctx_go_true": "↗ Ir para Ramo VERDADEIRO / Call",
+    "ctx_imp_bp": "● Alternar Breakpoint no stub PLT [F2]",
+    "ctx_imp_plt": "↗ Ir para stub PLT no disassembly",
+    "ctx_imp_xrefs": "🔍 Encontrar todos os chamadores (XREFs) [X]",
+    "ctx_open_cfg": "🕸 Abrir Grafo CFG [Espaço]",
+    "ctx_reg_edit": "✏ Editar valor do registrador",
+    "ctx_reg_hex": "🔍 Seguir endereço no Hex Dump",
+    "ctx_reg_wp": "👁 Adicionar Watchpoint no endereço",
+    "ctx_run_here": "▶ Executar até aqui",
+    "ctx_scan_write": "✏ Editar valor na RAM",
+    "ctx_str_hex": "🔍 Mostrar string no Hex Dump",
+    "ctx_str_rename": "🏷 Renomear rótulo da string [N]",
+    "ctx_str_xrefs": "🔍 Encontrar XREFs para esta string [X]",
+    "ctx_struct_who": "🔎 Quem acessa este campo?",
+    "ctx_struct_wp": "👁 Watchpoint no campo",
+    "ctx_vw_bp": "● Breakpoint nesta instrução",
+    "ctx_vw_hex": "🔍 Ver Alvo / Flag na Memória (Hex Dump)",
+    "ctx_vw_inspect": "📋 Inspecionar Alvo Live (ASCII / Hex / Ponteiros)",
+    "ctx_vw_jump": "↗ Ir para esta instrução no Disassembly",
+    "ctx_vw_nop": "⊘ Substituir instrução por NOP",
+    "ctx_who_touches": "🔎 Quem acessa esta variável",
+    "ctx_wp_add": "👁 Adicionar Watchpoint",
+    "di_acc_hdr": "🔎 Instruções que acessam esta variável (duplo clique = ir ao código)",
+    "di_all_active": "• Totalmente ativa (lida, escrita e comparada).",
+    "di_beh_hdr": "🧠 Análise de Comportamento (O que faz / O que NÃO faz)",
+    "di_btn_close": "Fechar",
+    "di_btn_hex": "🔢 Editor Hex",
+    "di_btn_refresh": "🔄 Atualizar RAM",
+    "di_btn_rename": "🏷 Renomear",
+    "di_btn_who": "🔎 Quem acessa (Live)",
+    "di_bytes_read": "{n} bytes lidos",
+    "di_bytes_until_nul": "{n} bytes até \\0",
+    "di_col_addr": "Endereço",
+    "di_col_desc": "Descrição",
+    "di_col_func": "Função",
+    "di_col_insn": "Instrução",
+    "di_col_note": "Detalhe / Resolução",
+    "di_col_type": "Tipo",
+    "di_col_val": "Valor Atual",
+    "di_does_addr": "• Seu endereço é passado como ponteiro (`lea`) em {n} locais (ex. argumento printf/scanf).",
+    "di_does_cmp": "• Usada em {n} COMPARAÇÕES (cmp/test — possível flag, contador ou verificação).",
+    "di_does_fptr": "• Chamada indiretamente como PONTEIRO DE FUNÇÃO (call/jmp [addr]).",
+    "di_does_funcs": "• Funções envolvidas ({n}): {funcs}",
+    "di_does_hdr": "✅ O QUE FAZ:",
+    "di_does_not_hdr": "⛔ O QUE NÃO FAZ:",
+    "di_does_read": "• LIDA em {n} locais.",
+    "di_does_write": "• ESCRITA/MODIFICADA em {tot} locais ({w} escritas, {m} modificações in-place).",
+    "di_guess_ascii": "🔤 Buffer String ASCII (\"{val}\")",
+    "di_guess_got": "📋 Tabela GOT / IAT ({sec} — ponteiro de função externa)",
+    "di_guess_hash": "🔐 Possível Hash / Chave / Dados Cifrados ({n} bytes distintos nos 32B)",
+    "di_guess_node": "🌳 Possível Nó de Árvore / Lista Encadeada ({n} ponteiros em {offs} — duplo clique para navegar!)",
+    "di_guess_ptr": "🧱 Struct com Ponteiro em +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Escalar / Contador / Array Numérico",
+    "di_guess_strarr": "🔤 Array de Strings (`char *[]`, {n} ponteiros)",
+    "di_guess_vtable": "⚡ VTable / Tabela de Funções ({n} ponteiros de código)",
+    "di_meta_fmt": "Original: {orig}  |  Estático: {st}  |  Runtime: {rt}  |  Seção: {sec}  |  Tamanho: {sz}",
+    "di_none_op": "• Nenhuma operação detectada.",
+    "di_not_cmp": "• NÃO usada diretamente em instruções cmp/test.",
+    "di_not_fptr": "• NÃO chamada diretamente como ponteiro de função.",
+    "di_not_read": "• NENHUMA leitura direta detectada no disassembly estático.",
+    "di_not_refs": "• Nenhuma referência estática direta encontrada.",
+    "di_not_write": "• NUNCA escrita diretamente pelo código estático (constante, .rodata ou via ponteiro/runtime).",
+    "di_ptr_data": "📦 Aponta para dado: {name}",
+    "di_ptr_func": "⚡ Aponta para função: {name}",
+    "di_ptr_near": "🔗 Ponteiro interno (mesma área RAM/dados — duplo clique para seguir)",
+    "di_ptr_null": "Endereço nulo (NULL)",
+    "di_ptr_scalar": "Valor numérico / não ponteiro",
+    "di_ptr_str": "🔤 Aponta para string: \"{val}\"",
+    "di_src_lbl": "Fonte",
+    "di_start_gdb_hint": "Inicie o GDB para ler o valor na RAM",
+    "di_struct_hint": "Heurística de 64B + referências",
+    "di_struct_lbl": "🧩 Estrutura Detectada",
+    "di_title": "📋 Detalhes da Variável — {name} ({addr})",
+    "di_unmapped": "(não mapeado em disco / .bss não inicializada)",
+    "di_val_hdr": "📦 Conteúdo Atual",
+    "di_val_hdr_src": "📦 Conteúdo Atual — {src}",
+    "dlg_edit_reg_title": "Editar Registrador",
+    "dlg_ghidra_prof_title": "⚙ Perfis do Descompilador Ghidra",
+    "dlg_libs_add": "+ Adicionar .so…",
+    "dlg_libs_apply": "⚡ Aplicar e Iniciar GDB",
+    "dlg_libs_hint": "Selecione um ou mais arquivos de biblioteca (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Bibliotecas ausentes detectadas: {libs}",
+    "dlg_libs_remove": "✕ Remover",
+    "dlg_libs_title": "📚 Bibliotecas Compartilhadas (.so) — {name}",
+    "dlg_ren_data_title": "Renomear Dado Global [N]",
+    "dlg_ren_func_title": "Renomear Função [N]",
+    "dlg_rename_hdr": "Selecione o elemento para renomear (deixe vazio para restaurar o original):",
+    "dlg_rename_new": "Novo nome:",
+    "dlg_rename_reset": "Restaurar Original",
+    "dlg_rename_title": "Renomear Símbolo / Variável / Rótulo [N]",
+    "dlg_snap_title": "📸 Snapshot & Diff de Estado (Registradores / Flags / Memória)",
+    "dlg_struct_new": "Nova Struct",
+    "dlg_struct_title": "🧱 Editor de Struct C",
+    "dlg_who_title": "🔎 Quem acessa: {target}",
+    "err_detail_lbl": "Detalhe",
+    "err_solution_lbl": "Solução",
+    "frame_live": "2. Vista ao Vivo ($rip — Compacta)",
+    "frame_map": "1. Mapa do Processo na RAM (GDB | >>> Verde = RIP | Vermelho = BP | Botão Dir. = Menu)",
+    "gdb_inactive": "○ GDB Inativo",
+    "gef_btn_create": "🧬 Criar",
+    "gef_btn_decode": "🔓 Decodificar",
+    "hex_src_live": "⚡ RAM Live (GDB)",
+    "hex_src_offline": "📘 ELF Offline",
+    "lbl_addr_reg": "Endereço / Reg:",
+    "lbl_filter": "Filtrar:",
+    "lbl_funcs_hdr": "FUNÇÕES",
+    "mode_dynamic": "⚡ Dinâmico GDB",
+    "mode_static": "📘 Estático ELF",
+    "mp_btn_apply": "Aplicar",
+    "mp_title": "Editar Bytes de Memória",
+    "msg_branch_default": "DESVIO: Clique numa instrução à esquerda para ver VERDADEIRO / FALSO.",
+    "msg_next_default": "PRÓXIMA AÇÃO: Abra um binário ELF para carregar o mapa do GDB.",
+    "ng_btn_refresh": "🔄 Analisar",
+    "ng_col_callers": "Funções Chamadoras",
+    "ng_col_cat": "Operação",
+    "ng_col_det": "Detalhes",
+    "ng_col_ops": "Operações",
+    "ng_col_var": "Variável / Dado",
+    "no_binary": "Nenhum binário aberto",
+    "proc_terminated": "◌ Encerrado",
+    "py_btn_clear": "🧹 Limpar",
+    "py_btn_load": "Carregar",
+    "py_btn_run": "▶ Executar (Ctrl+Enter)",
+    "qa_comment": "💬 Comentário [;]",
+    "qa_rename": "🏷 Renomear [N]",
+    "ren_cur_func": "Função atual: {name} ({addr})",
+    "ren_func": "Função: {name} ({addr})",
+    "ren_func_here": "Função neste endereço: {name} ({addr})",
+    "ren_global_data": "Endereço global / Dados: {addr}{sec} ({cur})",
+    "ren_global_rip": "Símbolo global / RIP-rel: {addr}{sec} ({cur})",
+    "ren_jump_label": "Rótulo de salto: {name} ({addr})",
+    "ren_label_here": "Rótulo nesta linha ({addr})",
+    "ren_no_alias": "sem alias",
+    "ren_stack_var": "Variável de pilha {tok} em {owner} ({alias})",
+    "ren_target_func": "Função destino: {name} ({addr})",
+    "sc_btn_unk": "❓ Desconhecido",
+    "sc_btn_who": "🔎 Quem acessa?",
+    "sc_btn_write": "✏ Editar RAM",
+    "sc_chk_all_ram": "Toda a RAM (RO+RW)",
+    "set_auto_decomp": "Descompilar automaticamente com Ghidra ao abrir",
+    "set_bin_dir": "Pasta Binários:",
+    "set_browse": "Procurar...",
+    "set_dark": "Escuro (Preto)",
+    "set_font": "Tamanho da fonte:",
+    "set_fullscreen": "Iniciar em Tela Cheia (F11)",
+    "set_lang": "Idioma:",
+    "set_light": "Claro (Branco)",
+    "set_sec_beh": "Análise e Ghidra",
+    "set_sec_paths": "Caminhos Salvos",
+    "set_sec_ui": "Aparência, Tema e Idioma",
+    "set_theme": "Modo de cor:",
+    "set_timeout": "Timeout Ghidra (seg):",
+    "set_title": "Configurações — conf/settings.json",
+    "splash_hint": "Pressione Enter, Esc ou clique para entrar",
+    "studio_dynamic_title": "VISÃO DINÂMICA GDB AO VIVO  •  Mapa em RAM",
+    "studio_static_title": "VISÃO ESTÁTICA ELF COMPLETA  •  Todas as seções executáveis",
+    "subtab_globals_used": "📦 Variáveis Globais Usadas",
+    "subtab_network": "🌐 Atividade de Rede",
+    "tab_c_code": "Código C (Ghidra)",
+    "tab_dump": "Dump Hex",
+    "tab_gdb_console": "Console GDB",
+    "tab_mem_scan": "Scanner RAM",
+    "tab_net_globals": "Rede & Globais",
+    "tab_patch_mgr": "Gerenciador de Patches",
+    "tab_prog_io": "Terminal do Programa (STDIN/STDOUT)",
+    "tab_py_console": "Console Python",
+    "tab_regs": "Registradores e Flags CPU",
+    "tab_saves": "Salvos",
+    "tab_stack": "Pilha ($rsp)",
+    "tab_var_watch": "Acesso Var",
+    "unp_btn_analyze": "🔎 Analisar Packer",
+    "unp_btn_rebuild": "🧩 Exportar Unpacked",
+    "unp_btn_upx": "🔓 Descompactar UPX",
+    "va_btn_clear": "🧹 Limpar",
+    "va_btn_close": "Fechar [Esc]",
+    "va_btn_stop": "⏹ Parar",
+    "va_col_action": "Ação",
+    "va_flt_addr": "🔗 Ponteiro (LEA)",
+    "va_flt_all": "Todos",
+    "va_flt_reads": "👁 Lê / Compara",
+    "va_flt_writes": "✏ Escreve / Modifica",
+    "va_lbl_filter": "Filtrar:",
+    "va_tab_live": "⚡ Monitor Live (Watchpoint)",
+    "va_tab_static": "📘 Acessos Estáticos ({n})",
+    "va_var_lbl": "🔎 Variável: {target}",
+    "welcome_cta": "📂 Abrir Executável ELF…",
+    "wp_btn_create": "Criar Watchpoint",
+    "wp_lbl_size": "Tamanho:",
+    "wp_mode_access": "Leitura/Escrita (awatch)",
+    "wp_mode_read": "Leitura (rwatch)",
+    "wp_mode_write": "Escrita (watch)",
+    "wp_title": "Adicionar Watchpoint (Hardware / Memória)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Arquitetura de CPU não nativa"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Arquivo JSON de configuração/projeto corrompido"
+    },
+    "EMPTY_FILE": {
+      "title": "Arquivo vazio (0 bytes)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Arquivo não encontrado"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Processo em execução (não pausado)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB não instalado"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "Sessão GDB encerrada ou fechada"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless não encontrado"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Erro de compilação Java no Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Tempo limite da descompilação Ghidra excedido"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Versão GLIBC incompatível"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Limite de watchpoints de hardware atingido (máx. 4 em x86-64)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Formato binário inválido ou cabeçalhos corrompidos"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Pasta selecionada em vez de um binário"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Endereço de memória não mapeado ou ilegível"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Biblioteca compartilhada ausente (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Binário stripped (sem símbolos de depuração)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Sintaxe de instrução Assembly inválida"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Patch maior que a instrução original"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Permissão de execução ausente (+x)"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine não configurado"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace bloqueado (Yama / Anti-Debug)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Falha na conexão GDB remota"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Valor de busca incompatível com o tipo selecionado"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Script executado sem binário carregado"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Exceção em tempo de execução no script"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Erro de sintaxe no script Python"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Variável ou atributo inexistente no script"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Abortado: SIGABRT (Stack Smashing / Heap / assert)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Erro aritmético (SIGFPE — divisão por zero)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Instrução ilegal (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Falha de segmentação (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Arquivo de texto ou script interpretado (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Dump/Export executado antes da descriptografia OEP"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX não instalado"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Watchpoint de hardware requer sessão GDB ativa"
+    }
+  }
+}

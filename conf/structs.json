@@ -1,0 +1,72 @@
+[
+  {
+    "name": "PlayerDemo",
+    "fields": [
+      {
+        "name": "hp",
+        "ftype": "i32",
+        "offset": 0,
+        "size": 4
+      },
+      {
+        "name": "gold",
+        "ftype": "i32",
+        "offset": 4,
+        "size": 4
+      },
+      {
+        "name": "flags",
+        "ftype": "u32",
+        "offset": 8,
+        "size": 4
+      },
+      {
+        "name": "pad",
+        "ftype": "u32",
+        "offset": 12,
+        "size": 4
+      }
+    ]
+  },
+  {
+    "name": "Player",
+    "fields": [
+      {
+        "name": "hp",
+        "ftype": "i32",
+        "offset": 0,
+        "size": 4
+      },
+      {
+        "name": "max_hp",
+        "ftype": "i32",
+        "offset": 4,
+        "size": 4
+      },
+      {
+        "name": "pos_x",
+        "ftype": "f32",
+        "offset": 8,
+        "size": 4
+      },
+      {
+        "name": "pos_y",
+        "ftype": "f32",
+        "offset": 12,
+        "size": 4
+      },
+      {
+        "name": "inventory",
+        "ftype": "ptr",
+        "offset": 16,
+        "size": 8
+      },
+      {
+        "name": "name",
+        "ftype": "str16",
+        "offset": 24,
+        "size": 16
+      }
+    ]
+  }
+]

@@ -1,0 +1,318 @@
+{
+  "_meta": {
+    "code": "vi",
+    "name": "Tiếng Việt",
+    "order": 17
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 CON TRỎ",
+    "acc_badge_compare": "⚖ SO SÁNH",
+    "acc_badge_modify": "⚡ SỬA",
+    "acc_badge_read": "👁 ĐỌC",
+    "acc_badge_write": "✏ GHI",
+    "btn_back": "← Quay lại",
+    "btn_cancel": "Hủy [Esc]",
+    "btn_commands": "☰ Lệnh",
+    "btn_continue": "▶ Tiếp tục [F9]",
+    "btn_decompile": "⚙ Dịch ngược (Ghidra)",
+    "btn_delete": "Xóa",
+    "btn_disable": "Tắt",
+    "btn_enable": "Bật",
+    "btn_find": "Tìm",
+    "btn_fullscreen": "⛶ Toàn màn hình [F11]",
+    "btn_funcs_toggle": "☰ Hàm",
+    "btn_ghidra_path": "Đường dẫn Ghidra...",
+    "btn_goto": "Đi tới",
+    "btn_inspect": "Kiểm tra",
+    "btn_nexti": "⤵ Bước qua (ni) [F8]",
+    "btn_open": "📂 Mở Nhị Phân",
+    "btn_restart": "↺ Chạy lại Entry",
+    "btn_save": "Lưu [Enter]",
+    "btn_save_del": "✕ Xóa & Khôi phục",
+    "btn_save_reset": "↺ Đặt lại tất cả",
+    "btn_send": "Gửi",
+    "btn_settings": "⚙ Cài đặt",
+    "btn_stepi": "↓ Bước vào (si) [F7]",
+    "chk_follow_rip": "Theo dõi RIP",
+    "col_addr": "Địa chỉ",
+    "col_func": "Hàm",
+    "ctx_bp_here": "● Đặt điểm dừng tại đây",
+    "ctx_bp_next": "⏭ Điểm dừng ở lệnh kế (+1)",
+    "ctx_c_func_rename": "✏ Đổi tên hàm (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Tìm XREFs đến hàm này [X]",
+    "ctx_c_sym_rename": "✏ Đổi tên ký hiệu / biến (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Thêm Watchpoint trên biến",
+    "ctx_c_sym_xrefs": "🔍 Tìm XREFs đến ký hiệu này [X]",
+    "ctx_data_details": "📋 Chi tiết & Nội dung đầy đủ (Làm gì / Giá trị)...",
+    "ctx_data_hex": "🔢 Mở trong Trình sửa Hex",
+    "ctx_data_rename": "🏷 Đổi tên Dữ liệu / Con trỏ [N]",
+    "ctx_data_xrefs": "🔍 Tìm XREFs [X]",
+    "ctx_dump_edit": "✏ Sửa byte (RAM / ELF Ngoại tuyến)",
+    "ctx_dump_highlight": "🎯 Đánh dấu địa chỉ trong mã",
+    "ctx_func_bp": "● Bật/tắt Breakpoint đầu hàm [F2]",
+    "ctx_func_cfg": "🕸 Mở đồ thị CFG [Space]",
+    "ctx_func_dyn": "⚡ Đi tới hàm trong Chế độ Động",
+    "ctx_func_hex": "🔍 Xem trong Hex Dump",
+    "ctx_func_rename": "✏ Đổi tên hàm [N]",
+    "ctx_go_false": "↓ Tới nhánh SAI (+1)",
+    "ctx_go_rip": "🎯 Quay lại GDB RIP",
+    "ctx_go_true": "↗ Tới nhánh ĐÚNG / Call",
+    "ctx_imp_bp": "● Bật/tắt Breakpoint tại PLT stub [F2]",
+    "ctx_imp_plt": "↗ Nhảy đến PLT stub trong disassembly",
+    "ctx_imp_xrefs": "🔍 Tìm tất cả nơi gọi (XREFs) [X]",
+    "ctx_reg_edit": "✏ Sửa giá trị thanh ghi",
+    "ctx_reg_hex": "🔍 Theo dõi địa chỉ trong Hex Dump",
+    "ctx_reg_wp": "👁 Thêm Watchpoint tại địa chỉ",
+    "ctx_run_here": "▶ Chạy tới đây",
+    "ctx_scan_write": "✏ Sửa giá trị trong RAM",
+    "ctx_str_hex": "🔍 Xem chuỗi trong Hex Dump",
+    "ctx_str_rename": "🏷 Đổi tên nhãn chuỗi [N]",
+    "ctx_str_xrefs": "🔍 Tìm XREFs đến chuỗi này [X]",
+    "ctx_struct_who": "🔎 Ai truy cập trường này?",
+    "ctx_struct_wp": "👁 Watchpoint trên trường",
+    "ctx_vw_bp": "● Đặt Breakpoint tại lệnh này",
+    "ctx_vw_hex": "🔍 Xem Mục tiêu / Flag trong Bộ nhớ (Hex Dump)",
+    "ctx_vw_inspect": "📋 Kiểm tra Mục tiêu Trực tiếp (ASCII / Hex / Con trỏ)",
+    "ctx_vw_jump": "↗ Nhảy đến lệnh này trong Disassembly",
+    "ctx_vw_nop": "⊘ Thay lệnh bằng NOP",
+    "ctx_wp_add": "👁 Thêm Watchpoint",
+    "di_acc_hdr": "🔎 Các lệnh truy cập biến này (nhấp đúp = tới mã)",
+    "di_all_active": "• Hoạt động đầy đủ (đọc, ghi và so sánh).",
+    "di_ascii_lbl": "ASCII / Chuỗi",
+    "di_beh_hdr": "🧠 Phân tích Hành vi (Làm gì / KHÔNG làm gì)",
+    "di_btn_close": "Đóng",
+    "di_btn_hex": "🔢 Trình sửa Hex",
+    "di_btn_refresh": "🔄 Làm mới RAM",
+    "di_btn_rename": "🏷 Đổi tên",
+    "di_btn_who": "🔎 Ai truy cập (Trực tiếp)",
+    "di_bytes_read": "Đã đọc {n} byte",
+    "di_bytes_until_nul": "{n} byte đến \\0",
+    "di_col_addr": "Địa chỉ",
+    "di_col_desc": "Mô tả",
+    "di_col_func": "Hàm",
+    "di_col_insn": "Lệnh",
+    "di_col_note": "Chi tiết / Phân giải",
+    "di_col_type": "Kiểu",
+    "di_col_val": "Giá trị Hiện tại",
+    "di_does_addr": "• Địa chỉ được truyền như con trỏ (`lea`) tại {n} vị trí.",
+    "di_does_cmp": "• Dùng trong {n} PHÉP SO SÁNH (cmp/test).",
+    "di_does_fptr": "• Được gọi gián tiếp như CON TRỎ HÀM (call/jmp [addr]).",
+    "di_does_funcs": "• Hàm liên quan ({n}): {funcs}",
+    "di_does_hdr": "✅ LÀM GÌ:",
+    "di_does_not_hdr": "⛔ KHÔNG LÀM GÌ:",
+    "di_does_read": "• Được ĐỌC tại {n} vị trí.",
+    "di_does_write": "• Được GHI/SỬA tại {tot} vị trí ({w} ghi, {m} sửa tại chỗ).",
+    "di_guess_ascii": "🔤 Bộ đệm Chuỗi ASCII (\"{val}\")",
+    "di_guess_got": "📋 Bảng GOT / IAT ({sec} — con trỏ hàm ngoài)",
+    "di_guess_hash": "🔐 Có thể là Hash / Khóa / Dữ liệu mã hóa ({n} byte khác nhau)",
+    "di_guess_node": "🌳 Có thể là Nút Cây / Danh sách liên kết ({n} con trỏ tại {offs})",
+    "di_guess_ptr": "🧱 Struct có Con trỏ tại +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Vô hướng / Bộ đếm / Mảng số",
+    "di_guess_strarr": "🔤 Mảng Chuỗi (`char *[]`, {n} con trỏ)",
+    "di_guess_vtable": "⚡ VTable / Bảng Hàm ({n} con trỏ mã)",
+    "di_meta_fmt": "Gốc: {orig}  |  Tĩnh: {st}  |  Runtime: {rt}  |  Phần: {sec}  |  Kích thước: {sz}",
+    "di_none_op": "• Không phát hiện thao tác nào.",
+    "di_not_cmp": "• KHÔNG dùng trực tiếp trong lệnh cmp/test.",
+    "di_not_fptr": "• KHÔNG được gọi trực tiếp như con trỏ hàm.",
+    "di_not_read": "• Không phát hiện đọc trực tiếp trong mã tĩnh.",
+    "di_not_refs": "• Không tìm thấy tham chiếu tĩnh trực tiếp.",
+    "di_not_write": "• KHÔNG bao giờ bị ghi trực tiếp bởi mã tĩnh.",
+    "di_ptr_data": "📦 Trỏ tới dữ liệu: {name}",
+    "di_ptr_func": "⚡ Trỏ tới hàm: {name}",
+    "di_ptr_near": "🔗 Con trỏ nội bộ (cùng vùng RAM — nhấp đúp để theo dõi)",
+    "di_ptr_null": "Địa chỉ rỗng (NULL)",
+    "di_ptr_scalar": "Giá trị số / không phải con trỏ",
+    "di_ptr_str": "🔤 Trỏ tới chuỗi: \"{val}\"",
+    "di_src_lbl": "Nguồn",
+    "di_start_gdb_hint": "Khởi động GDB để đọc giá trị từ RAM",
+    "di_struct_hint": "Suy đoán 64B + tham chiếu",
+    "di_struct_lbl": "🧩 Cấu trúc Phát hiện",
+    "di_title": "📋 Chi tiết Biến — {name} ({addr})",
+    "di_unmapped": "(không ánh xạ trên đĩa / .bss chưa khởi tạo)",
+    "di_val_hdr": "📦 Nội dung Hiện tại",
+    "di_val_hdr_src": "📦 Nội dung Hiện tại — {src}",
+    "dlg_ghidra_prof_title": "⚙ Hồ sơ Decompiler Ghidra",
+    "dlg_libs_add": "+ Thêm .so…",
+    "dlg_libs_apply": "⚡ Áp dụng & Chạy GDB",
+    "dlg_libs_hint": "Chọn một hoặc nhiều tệp thư viện (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Phát hiện thư viện bị thiếu: {libs}",
+    "dlg_libs_remove": "✕ Xóa",
+    "dlg_libs_title": "📚 Thư viện Dùng chung (.so) — {name}",
+    "dlg_rename_hdr": "Chọn mục cần đổi tên (để trống để khôi phục tên gốc):",
+    "dlg_rename_new": "Tên mới:",
+    "dlg_rename_reset": "Khôi phục gốc",
+    "dlg_rename_title": "Đổi tên Ký hiệu / Biến / Nhãn [N]",
+    "dlg_snap_title": "📸 Ảnh chụp & So sánh Trạng thái (Thanh ghi / Cờ / Bộ nhớ)",
+    "dlg_struct_new": "Struct Mới",
+    "dlg_struct_title": "🧱 Trình sửa Struct C",
+    "dlg_who_title": "🔎 Ai truy cập: {target}",
+    "err_detail_lbl": "Chi tiết",
+    "err_solution_lbl": "Giải pháp",
+    "frame_live": "2. Xem trực tiếp ($rip)",
+    "frame_map": "1. Bản đồ RAM tiến trình (GDB | >>> Xanh = RIP | Đỏ = BP)",
+    "lbl_addr_reg": "Địa chỉ / Reg:",
+    "lbl_args": "Tham số:",
+    "lbl_filter": "Lọc:",
+    "lbl_func": "Hàm:",
+    "mode_dynamic": "⚡ Động GDB",
+    "mode_static": "📘 Tĩnh ELF",
+    "mp_btn_apply": "Áp dụng",
+    "msg_branch_default": "RẼ NHÁNH: Nhấp vào lệnh bên trái để xem nhánh ĐÚNG / SAI.",
+    "msg_next_default": "BƯỚC TIẾP THEO: Mở tệp ELF để tải bản đồ RAM từ GDB.",
+    "no_binary": "Chưa mở tệp",
+    "qa_comment": "💬 Ghi chú [;]",
+    "qa_rename": "🏷 Đổi tên [N]",
+    "ren_cur_func": "Hàm hiện tại: {name} ({addr})",
+    "ren_func": "Hàm: {name} ({addr})",
+    "ren_func_here": "Hàm tại địa chỉ này: {name} ({addr})",
+    "ren_global_data": "Địa chỉ toàn cục / Dữ liệu: {addr}{sec} ({cur})",
+    "ren_global_rip": "Ký hiệu toàn cục / RIP-rel: {addr}{sec} ({cur})",
+    "ren_jump_label": "Nhãn nhảy: {name} ({addr})",
+    "ren_label_here": "Nhãn tại dòng này ({addr})",
+    "ren_no_alias": "không có bí danh",
+    "ren_stack_var": "Biến ngăn xếp {tok} trong {owner} ({alias})",
+    "ren_target_func": "Hàm đích: {name} ({addr})",
+    "set_auto_decomp": "Tự động dịch ngược bằng Ghidra khi mở tệp",
+    "set_bin_dir": "Thư mục nhị phân:",
+    "set_browse": "Duyệt...",
+    "set_dark": "Tối (Đen)",
+    "set_font": "Cỡ chữ mã:",
+    "set_fullscreen": "Mở toàn màn hình (F11)",
+    "set_lang": "Ngôn ngữ:",
+    "set_light": "Sáng (Trắng)",
+    "set_sec_beh": "Phân tích & Ghidra",
+    "set_sec_paths": "Đường dẫn đã lưu",
+    "set_sec_ui": "Giao diện, Chủ đề & Ngôn ngữ",
+    "set_theme": "Chế độ màu:",
+    "set_timeout": "Thời gian chờ Ghidra (giây):",
+    "set_title": "Cài đặt — conf/settings.json",
+    "tab_bp": "Điểm dừng",
+    "tab_c_code": "Mã C (Ghidra)",
+    "tab_gdb_console": "Bảng điều khiển GDB",
+    "tab_patch_mgr": "Quản lý Patch",
+    "tab_prog_io": "Terminal Chương trình (STDIN/STDOUT)",
+    "tab_regs": "Thanh ghi & Cờ CPU",
+    "tab_saves": "Đã lưu",
+    "tab_stack": "Ngăn xếp ($rsp)",
+    "tab_strings": "Chuỗi",
+    "va_flt_all": "Tất cả",
+    "va_flt_reads": "👁 Đọc / So sánh",
+    "va_flt_writes": "✏ Ghi / Sửa",
+    "welcome_cta": "📂 Mở tệp ELF…",
+    "wp_btn_create": "Tạo Watchpoint",
+    "wp_mode_access": "Đọc/Ghi (awatch)",
+    "wp_mode_read": "Đọc (rwatch)",
+    "wp_mode_write": "Ghi (watch)",
+    "wp_title": "Thêm Watchpoint (Phần cứng / Bộ nhớ)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Kiến trúc CPU không tương thích"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Tệp JSON cấu hình/dự án bị hỏng"
+    },
+    "EMPTY_FILE": {
+      "title": "Tệp rỗng (0 byte)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Không tìm thấy tệp"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Tiến trình đang chạy (chưa tạm dừng)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "Chưa cài đặt GDB"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "Phiên GDB đã kết thúc"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Không tìm thấy Ghidra analyzeHeadless"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Lỗi biên dịch tập lệnh Java trong Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Hết thời gian dịch ngược Ghidra"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Phiên bản GLIBC không tương thích"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Đã đạt giới hạn hardware watchpoint (tối đa 4)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Định dạng nhị phân không hợp lệ hoặc hỏng header"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Đã chọn thư mục thay vì tệp nhị phân"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Địa chỉ bộ nhớ chưa ánh xạ hoặc không đọc được"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Thiếu thư viện dùng chung (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Tệp nhị phân bị stripped (không có ký hiệu debug)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Cú pháp lệnh Assembly không hợp lệ"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Bản vá lớn hơn lệnh gốc"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Thiếu quyền thực thi (+x)"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Chưa cấu hình Proton / Wine"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace bị chặn (Yama / Chống debug)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Kết nối GDB từ xa thất bại"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Giá trị tìm kiếm không khớp với kiểu đã chọn"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Chạy tập lệnh khi chưa tải tệp nhị phân"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Lỗi thực thi trong tập lệnh Python"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Lỗi cú pháp trong tập lệnh Python"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Biến hoặc thuộc tính chưa định nghĩa trong tập lệnh"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Hủy bỏ: SIGABRT (Tràn ngăn xếp / Hỏng Heap)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Lỗi số học (SIGFPE — chia cho 0)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Lệnh không hợp lệ (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Lỗi: Segmentation Fault (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Tệp văn bản hoặc tập lệnh (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Xuất tệp trước khi giải mã OEP hoàn tất"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "Chưa cài đặt UPX"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Hardware watchpoint yêu cầu phiên GDB đang hoạt động"
+    }
+  }
+}

@@ -1,0 +1,375 @@
+"""Controller Qt6 per Ghidra Headless, Profili Decompilatore e Sync bidirezionale Disassembly <-> Codice C."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import queue
+import re
+import shutil
+import subprocess
+import threading
+import time
+from typing import Any, Dict, List, Optional, Set
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QColor, QTextCursor, QTextFormat
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QInputDialog,
+    QMenu,
+    QMessageBox,
+    QTextEdit,
+    QTreeWidgetItem,
+)
+
+from errors import (
+    build_lib_search_dirs,
+    classify_binary_load_error,
+    classify_gdb_error_line,
+    detect_missing_libraries,
+    get_error_info,
+)
+from gdb_backend import GdbMIParser
+from ghidra_backend import GhidraDecompiler
+from ghidra_backend.decompiler import GhidraDecompiler as GhidraMixin
+from other_tools import (
+    GefEngine,
+    NetworkGlobalsAnalyzer,
+    ProtonRunner,
+    UnpackerEngine,
+)
+from other_tools.theme_palette import get_palette
+from other_tools.tools_core import (
+    PYTHON_CONSOLE_SNIPPETS,
+    build_data_inspector_report,
+    execute_kitsune_script,
+)
+from static_engine import (
+    CfgBuilder,
+    CppDemangler,
+    HexInspector,
+    StaticAnalyzer,
+)
+from ui_qt.dialogs import (
+    DataInspectorQtDialog,
+    GhidraProfilesQtDialog,
+    MemoryWriteQtDialog,
+    PatchAsmQtDialog,
+    SettingsQtDialog,
+    SnapshotDiffQtDialog,
+    StructEditorQtDialog,
+    VariableAccessQtDialog,
+    WatchpointQtDialog,
+    XRefsQtDialog,
+)
+from ui_qt.disasm_widget import evaluate_x86_branch
+from ui_qt.essential_dialogs import (
+    BookmarksQtDialog,
+    EvalCalcQtDialog,
+    GlobalSearchQtDialog,
+    MissingLibsQtDialog,
+)
+
+
+class GhidraControllerMixin:
+    """Gestisce profili Ghidra, decompilazione asincrona, rendering C e sync cursore bidirezionale."""
+
+    def _open_ghidra_profiles_dialog(self) -> None:
+        cur_pid = self.ghidra_prof_cb.currentData() or "clean_ctf"
+        dlg = GhidraProfilesQtDialog(self, self.tr, self.ghidra_profiles, active_profile_id=cur_pid)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_profile:
+            self.ghidra_prof_cb.clear()
+            sel_i = 0
+            for i, pr in enumerate(self.ghidra_profiles.list_profiles()):
+                self.ghidra_prof_cb.addItem(pr.name, pr.profile_id)
+                if pr.profile_id == dlg.selected_profile.profile_id:
+                    sel_i = i
+            self.ghidra_prof_cb.setCurrentIndex(sel_i)
+            self.config.set("ghidra_profile", dlg.selected_profile.profile_id)
+            if dlg.decompile_now and self.binary_path:
+                self._start_ghidra_decompile(force_refresh=True)
+
+    def _start_ghidra_decompile(self, force_refresh: bool = False) -> None:
+        if not self.binary_path:
+            return
+        headless = self.config.get("ghidra_path") or GhidraDecompiler.find_analyze_headless()
+        if not headless:
+            QMessageBox.warning(self, "Ghidra", get_error_info("GHIDRA_NOT_FOUND", lang=self.tr.lang).recovery_hint)
+            return
+        prof = self.ghidra_profiles.get(self.ghidra_prof_cb.currentData() or "clean_ctf")
+        self.btn_decompile.setEnabled(False)
+        self.lbl_status.setText("⏳ Ghidra Headless...")
+
+        def _w():
+            ok, data_or_err = GhidraDecompiler.decompile_binary(
+                self.binary_path,
+                headless,
+                cache_dir=self.config.conf_dir,
+                timeout=int(self.config.get("ghidra_timeout", 180)),
+                force_refresh=force_refresh,
+                profile=prof,
+            )
+            if ok:
+                self.ghidraFinished.emit(data_or_err, None)
+            else:
+                self.ghidraFinished.emit(None, str(data_or_err))
+
+        threading.Thread(target=_w, daemon=True, name="Qt-Ghidra").start()
+
+    def _on_ghidra_finished(self, data: Any, err: Optional[str]) -> None:
+        self.btn_decompile.setEnabled(True)
+        if err or not data:
+            self.c_editor.setPlainText(f"// Ghidra Error:\n// {err}")
+            return
+        fn_map: Dict[str, Dict[str, Any]] = {}
+        if isinstance(data, list):
+            for entry in data:
+                if isinstance(entry, dict) and entry.get("name"):
+                    fn_map[str(entry["name"])] = entry
+        elif isinstance(data, dict):
+            raw_f = data.get("functions", data)
+            if isinstance(raw_f, dict):
+                fn_map = raw_f
+            elif isinstance(raw_f, list):
+                for entry in raw_f:
+                    if isinstance(entry, dict) and entry.get("name"):
+                        fn_map[str(entry["name"])] = entry
+
+        self.c_functions = fn_map
+        self.c_func_tree.clear()
+        main_item = None
+        first_item = None
+        for nm, fdata in sorted(self.c_functions.items()):
+            it = QTreeWidgetItem(self.c_func_tree, [nm, str(fdata.get("addr", ""))])
+            if first_item is None:
+                first_item = it
+            if nm == "main":
+                main_item = it
+        pick = main_item or first_item
+        if pick is not None:
+            self.c_func_tree.setCurrentItem(pick)
+            self._on_c_func_selected(pick, 0)
+        if self.studio_subview == "cfg":
+            self._refresh_cfg_for_current()
+        self.lbl_status.setText(f"Ghidra OK: {len(self.c_functions)} functions")
+
+    def _render_active_c_function(self, fn_name: str, highlight_line: Optional[int] = None) -> None:
+        fdata = self.c_functions.get(fn_name)
+        if not fdata:
+            return
+        self._active_c_func_name = fn_name
+        raw_lines = [ln.get("t", "") for ln in fdata.get("lines", [])]
+        code = "\n".join(raw_lines) if raw_lines else str(fdata.get("code", ""))
+        # Applica eventuali rinomine di variabili locali/simboli per questa funzione
+        for orig_tok, new_nm in self._c_var_renames.get(fn_name, {}).items():
+            code = re.sub(rf"\b{re.escape(orig_tok)}\b", new_nm, code)
+        self._syncing_c_disasm = True
+        try:
+            self.c_editor.setPlainText(code)
+            if highlight_line is not None and highlight_line >= 1:
+                self._highlight_c_line(highlight_line)
+        finally:
+            self._syncing_c_disasm = False
+
+    def _highlight_c_line(self, line_1based: int) -> None:
+        doc = self.c_editor.document()
+        blk = doc.findBlockByLineNumber(max(0, line_1based - 1))
+        if not blk.isValid():
+            return
+        cur = QTextCursor(blk)
+        self.c_editor.setTextCursor(cur)
+        self.c_editor.centerCursor()
+        p = get_palette(self.theme_name)
+        sel = QTextEdit.ExtraSelection()
+        sel.format.setBackground(QColor(p["sel_bg"]))
+        sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+        sel.cursor = cur
+        self.c_editor.setExtraSelections([sel])
+
+    def _on_c_func_selected(self, item: QTreeWidgetItem, _col: int) -> None:
+        self._render_active_c_function(item.text(0))
+
+    def _update_branch_info_bar(self, row: Dict[str, Any]) -> None:
+        """Aggiorna la barra di flusso salti (VERO / FALSO / JMP / CALL + predizione live EFLAGS)."""
+        self._branch_true_target = None
+        self._branch_false_target = None
+        self.btn_go_true.setVisible(False)
+        self.btn_go_false.setVisible(False)
+
+        if not row or row.get("kind") != "insn":
+            title = row.get("title", "—") if row else "—"
+            self.lbl_branch_info.setText(f"<b>{title}</b>")
+            return
+
+        addr_hex = row.get("addr_hex", "")
+        code = row.get("code", "")
+        mnem = row.get("mnemonic", "")
+        bkind = row.get("branch_kind", "seq")
+        tgt = row.get("target_addr")
+        nxt = row.get("next_addr")
+        st_addr = row.get("static_addr")
+
+        def _fmt_target(a: int) -> str:
+            if self.static_prog:
+                fn = self.static_prog.functions_by_addr.get(a)
+                if fn:
+                    return f"0x{a:x} &lt;{self.project_db.display_func_name(fn.orig_name, fn.start_addr)}&gt;"
+            return f"0x{a:x}"
+
+        if bkind == "cond" and tgt is not None:
+            self._branch_true_target = int(tgt)
+            self._branch_false_target = int(nxt) if nxt is not None else None
+            self.btn_go_true.setText(f"↗ VERO (0x{int(tgt):x})")
+            self.btn_go_true.setVisible(True)
+            if nxt is not None:
+                self.btn_go_false.setText(f"↓ FALSO (0x{int(nxt):x})")
+                self.btn_go_false.setVisible(True)
+            live_badge = ""
+            if self.current_rip is not None and st_addr is not None:
+                rt_a = self.addr_mapper.static_to_runtime(int(st_addr))
+                if self.current_rip in (int(st_addr), rt_a):
+                    taken = evaluate_x86_branch(mnem, self._last_eflags)
+                    if taken is True:
+                        live_badge = " &nbsp; <span style='color:#22C55E;font-weight:700;'>[⚡ LIVE: VERO → SALTO PRESO]</span>"
+                    elif taken is False:
+                        live_badge = " &nbsp; <span style='color:#EF4444;font-weight:700;'>[⚡ LIVE: FALSO → PROSEGUE]</span>"
+            nxt_s = _fmt_target(int(nxt)) if nxt is not None else "end"
+            self.lbl_branch_info.setText(
+                f"🔀 <b>{addr_hex}</b> <code>{code}</code> &nbsp;│&nbsp; "
+                f"<span style='color:#22C55E;font-weight:700;'>● VERO ↗ {_fmt_target(int(tgt))}</span> &nbsp;│&nbsp; "
+                f"<span style='color:#EF4444;font-weight:700;'>● FALSO ↓ {nxt_s}</span>{live_badge}"
+            )
+        elif bkind == "uncond" and tgt is not None:
+            self._branch_true_target = int(tgt)
+            self.btn_go_true.setText(f"↪ JMP (0x{int(tgt):x})")
+            self.btn_go_true.setVisible(True)
+            self.lbl_branch_info.setText(
+                f"↪ <b>{addr_hex}</b> <code>{code}</code> &nbsp;│&nbsp; "
+                f"<span style='color:#38BDF8;font-weight:700;'>● JMP ↗ {_fmt_target(int(tgt))}</span>"
+            )
+        elif bkind == "call" and tgt is not None:
+            self._branch_true_target = int(tgt)
+            self._branch_false_target = int(nxt) if nxt is not None else None
+            self.btn_go_true.setText(f"📞 CALL (0x{int(tgt):x})")
+            self.btn_go_true.setVisible(True)
+            if nxt is not None:
+                self.btn_go_false.setText(f"↩ RET (0x{int(nxt):x})")
+                self.btn_go_false.setVisible(True)
+            nxt_s = _fmt_target(int(nxt)) if nxt is not None else "end"
+            self.lbl_branch_info.setText(
+                f"📞 <b>{addr_hex}</b> <code>{code}</code> &nbsp;│&nbsp; "
+                f"<span style='color:#A855F7;font-weight:700;'>● CALL ↗ {_fmt_target(int(tgt))}</span> &nbsp;│&nbsp; "
+                f"<span style='color:#94A3B8;'>↩ RET ↓ {nxt_s}</span>"
+            )
+        else:
+            nxt_s = f"0x{int(nxt):x}" if nxt is not None else "end"
+            self.lbl_branch_info.setText(
+                f"▸ <b>{addr_hex}</b> <code>{code}</code> &nbsp;│&nbsp; next → {nxt_s}"
+            )
+
+    def _on_disasm_row_selected(self, row: Dict[str, Any]) -> None:
+        """Aggiorna barra salti VERO/FALSO e sincronizza Disassembly → Ghidra C."""
+        self._update_branch_info_bar(row)
+        if self._syncing_c_disasm or not self.c_functions or not self.static_prog:
+            return
+        st_addr = row.get("static_addr")
+        if st_addr is None:
+            return
+        fn = self.static_prog.find_function_containing(int(st_addr)) or self.static_prog.functions_by_addr.get(int(st_addr))
+        if not fn or fn.orig_name not in self.c_functions:
+            return
+        fdata = self.c_functions[fn.orig_name]
+        c_line = GhidraMixin.find_c_line_for_addr(fdata, int(st_addr))
+        if self._active_c_func_name != fn.orig_name:
+            for i in range(self.c_func_tree.topLevelItemCount()):
+                it = self.c_func_tree.topLevelItem(i)
+                if it.text(0) == fn.orig_name:
+                    self.c_func_tree.setCurrentItem(it)
+                    break
+            self._render_active_c_function(fn.orig_name, highlight_line=c_line)
+        elif c_line is not None:
+            self._syncing_c_disasm = True
+            try:
+                self._highlight_c_line(c_line)
+            finally:
+                self._syncing_c_disasm = False
+
+    def _on_c_cursor_moved(self) -> None:
+        """Sincronizzazione Ghidra C → Disassembly: cliccando una riga C salta all'istruzione Assembly esatta."""
+        if self._syncing_c_disasm or not self._active_c_func_name:
+            return
+        fdata = self.c_functions.get(self._active_c_func_name)
+        if not fdata:
+            return
+        line_no = self.c_editor.textCursor().blockNumber() + 1
+        addrs = GhidraMixin.find_addrs_for_c_lines(fdata, line_no, line_no)
+        if not addrs:
+            return
+        self._syncing_c_disasm = True
+        try:
+            self._highlight_c_line(line_no)
+            self.disasm_view.jump_to_address(addrs[0], push_history=False)
+        finally:
+            self._syncing_c_disasm = False
+
+    def _c_word_under_cursor(self) -> str:
+        cur = self.c_editor.textCursor()
+        cur.select(QTextCursor.SelectionType.WordUnderCursor)
+        return cur.selectedText().strip()
+
+    def _on_c_editor_ctx_menu(self, pos) -> None:
+        cur = self.c_editor.cursorForPosition(pos)
+        self.c_editor.setTextCursor(cur)
+        tok = self._c_word_under_cursor()
+        t = self.tr.t
+        menu = QMenu(self)
+        if tok:
+            menu.addAction(f"{t('ctx_c_sym_rename')} ({tok})", lambda: self._rename_c_symbol(tok))
+            menu.addAction(f"{t('ctx_who_touches')} ({tok})", lambda: self._who_touches_c_symbol(tok))
+            menu.addAction(f"{t('ctx_c_sym_wp')} ({tok})", lambda: self._open_watchpoint_dialog(tok))
+            menu.addSeparator()
+        menu.addAction(f"↺ {t('btn_save_reset')} (Variables)", self._action_reset_all_variables)
+        menu.exec(self.c_editor.viewport().mapToGlobal(pos))
+
+    def _rename_c_symbol(self, tok: str) -> None:
+        if not tok or not self._active_c_func_name:
+            return
+        fn_nm = self._active_c_func_name
+        new_nm, ok = QInputDialog.getText(
+            self,
+            self.tr.t("dlg_ren_sym_title"),
+            self.tr.t("dlg_ren_sym_prompt", name=tok, fn=fn_nm),
+            text=tok,
+        )
+        if not ok or not new_nm.strip():
+            return
+        clean_new = new_nm.strip()
+        # Se è un dato globale noto, rinomina anche in project_db
+        if self.static_prog:
+            for st_a, ds in self.static_prog.data_symbols_by_addr.items():
+                if ds.orig_name == tok or self.project_db.display_data_name(ds.orig_name, st_a) == tok:
+                    self.project_db.set_label(st_a, clean_new)
+                    self._render_sidebar_tree()
+                    self._refresh_globals_and_network()
+                    break
+        # Salva mappatura locale per la funzione C corrente e ridisegna subito
+        fmap = self._c_var_renames.setdefault(fn_nm, {})
+        orig_key = next((k for k, v in fmap.items() if v == tok), tok)
+        fmap[orig_key] = clean_new
+        cur_ln = self.c_editor.textCursor().blockNumber() + 1
+        self._render_active_c_function(fn_nm, highlight_line=cur_ln)
+
+    def _who_touches_c_symbol(self, tok: str) -> None:
+        if not self.static_prog:
+            return
+        # Cerca corrispondenza tra simboli globali/dati o usa l'indirizzo della riga C corrente
+        for st_a, ds in self.static_prog.data_symbols_by_addr.items():
+            if ds.orig_name == tok or self.project_db.display_data_name(ds.orig_name, st_a) == tok:
+                self.open_who_touches_for_addr(st_a)
+                return
+        # Fallback: chiedi indirizzo hex o usa riga corrente
+        self._action_who_touches_current()
+

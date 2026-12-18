@@ -76,9 +76,17 @@ class WatchpointEntry:
             ctype = self.c_type_for_size()
             return f"{verb} *({ctype} *){hex(rt_addr)}"
         clean = re.sub(r"[\r\n;\x00]", "", self.expr).strip()
-        if clean.startswith("0x") or clean.startswith("0X"):
+        if not clean:
+            return ""
+        # Gestisce sia "0x7ffff7ffe3c8" sia "*0x7ffff7ffe3c8" e "0x401000 + 4" con parentesi di precedenza C!
+        no_star = clean.lstrip("*").strip()
+        if not no_star:
+            return ""
+        if no_star.startswith("0x") or no_star.startswith("0X"):
             ctype = self.c_type_for_size()
-            return f"{verb} *({ctype} *){clean}"
+            if any(ch in no_star for ch in (" ", "+", "-", "*", "/")):
+                return f"{verb} *({ctype} *)({no_star})"
+            return f"{verb} *({ctype} *){no_star}"
         return f"{verb} {clean}"
 
     def to_dict(self) -> dict:
@@ -113,11 +121,14 @@ class ProjectDB:
         self.labels_by_addr: dict[int, str] = {}            # target/global static_addr -> label_name
         self.stack_vars: dict[int, dict[str, str]] = {}     # func_static_addr -> {"rbp-0x14": "user_input"}
         self.comments_by_addr: dict[int, str] = {}          # insn_static_addr -> commento
+        self.bookmarks: dict[int, str] = {}                 # static_addr -> nota segnalibro
         self.var_renames: dict[str, str] = {}               # variabili C Ghidra
         self.asm_aliases: dict[str, str] = {}               # legacy global operand aliases
         self.breakpoints_static: set[int] = set()           # breakpoint statici persistenti/pendenti
         self.watchpoints: list[WatchpointEntry] = []        # watchpoint hardware/software persistenti
         self.patches: list[PatchEntry] = []                 # patch ordinate
+        self._patch_undo_stack: list[list[dict]] = []
+        self._patch_redo_stack: list[list[dict]] = []
         self._func_tag_re: re.Pattern | None = None
         self._func_hdr_re: re.Pattern | None = None
 
@@ -151,11 +162,14 @@ class ProjectDB:
         self.labels_by_addr.clear()
         self.stack_vars.clear()
         self.comments_by_addr.clear()
+        self.bookmarks.clear()
         self.var_renames.clear()
         self.asm_aliases.clear()
         self.breakpoints_static.clear()
         self.watchpoints.clear()
         self.patches.clear()
+        self._patch_undo_stack.clear()
+        self._patch_redo_stack.clear()
         self._func_tag_re = None
         self._func_hdr_re = None
 
@@ -251,6 +265,12 @@ class ProjectDB:
             try:
                 if str(v).strip():
                     self.comments_by_addr[int(k, 16)] = str(v).strip()
+            except ValueError:
+                pass
+
+        for k, v in data.get("bookmarks", {}).items():
+            try:
+                self.bookmarks[int(k, 16)] = str(v).strip() or "Bookmark"
             except ValueError:
                 pass
 
@@ -382,6 +402,7 @@ class ProjectDB:
                 hex(fk): sv for fk, sv in sorted(self.stack_vars.items()) if sv
             },
             "comments": {hex(k): v for k, v in sorted(self.comments_by_addr.items()) if v},
+            "bookmarks": {hex(k): v for k, v in sorted(self.bookmarks.items())},
             "var_renames": self.var_renames,
             "asm_aliases": self.asm_aliases,
             "breakpoints": [hex(b) for b in sorted(self.breakpoints_static)],
@@ -548,6 +569,60 @@ class ProjectDB:
             return ""
         return self.comments_by_addr.get(static_addr, "")
 
+    # ------------------------------------------------------------------
+    # Segnalibri (Bookmarks) & Export/Import Progetto (.kitsune)
+    # ------------------------------------------------------------------
+    def set_bookmark(self, static_addr: int, note: str = "") -> None:
+        self.bookmarks[int(static_addr)] = (note or "").strip() or f"Bookmark @ 0x{int(static_addr):x}"
+        self.save()
+
+    def remove_bookmark(self, static_addr: int) -> None:
+        if int(static_addr) in self.bookmarks:
+            self.bookmarks.pop(int(static_addr), None)
+            self.save()
+
+    def get_bookmark(self, static_addr: int | None) -> str:
+        if static_addr is None:
+            return ""
+        return self.bookmarks.get(int(static_addr), "")
+
+    def export_project_bundle(self, dest_path: str | Path, extra_structs: list[dict] | None = None) -> Path:
+        """Esporta l'intero progetto (rinomine, commenti, bookmark, patch, BP/WP, struct) in un file .kitsune."""
+        out_p = Path(dest_path)
+        payload = {
+            "format": "kitsune_project",
+            "version": 3,
+            "binary_name": self.binary_name,
+            "is_pie": bool(self.mapper.is_pie),
+            "functions_by_offset": {hex(k): v for k, v in sorted(self.func_names_by_addr.items())},
+            "func_renames": dict(self.func_renames),
+            "labels": {hex(k): v for k, v in sorted(self.labels_by_addr.items())},
+            "stack_vars": {hex(fk): dict(sv) for fk, sv in sorted(self.stack_vars.items()) if sv},
+            "comments": {hex(k): v for k, v in sorted(self.comments_by_addr.items()) if v},
+            "bookmarks": {hex(k): v for k, v in sorted(self.bookmarks.items())},
+            "var_renames": dict(self.var_renames),
+            "asm_aliases": dict(self.asm_aliases),
+            "breakpoints": [hex(b) for b in sorted(self.breakpoints_static)],
+            "watchpoints": [w.to_dict() for w in self.watchpoints],
+            "patches": [p.to_dict() for p in self.patches],
+            "structs": list(extra_structs or []),
+        }
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        return out_p
+
+    def import_project_bundle(self, src_path: str | Path) -> dict:
+        """Importa un bundle .kitsune ripristinando tutti i simboli, commenti, bookmark e patch."""
+        data = json.loads(Path(src_path).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("File .kitsune non valido.")
+        self.clear()
+        self._load_from_project_dict(data)
+        self._sync_func_maps()
+        self._backfill_patch_orig_bytes()
+        self.save()
+        return data
+
     def rename_c_variable(self, current_name: str, new_name: str) -> None:
         orig = self.resolve_original_var(current_name)
         clean = new_name.strip()
@@ -583,6 +658,56 @@ class ProjectDB:
                 return p
         return None
 
+    def _snapshot_patches_state(self) -> list[dict]:
+        return [p.to_dict() for p in self.patches]
+
+    def _restore_patches_state(self, state: list[dict]) -> None:
+        restored: list[PatchEntry] = []
+        for p_item in state:
+            try:
+                restored.append(
+                    PatchEntry(
+                        static_addr=int(str(p_item["addr"]), 16),
+                        patch_hex=str(p_item["patch_hex"]).lower(),
+                        orig_hex=str(p_item.get("orig_hex", "")).lower(),
+                        label=str(p_item.get("label", "patch")),
+                        is_pie_rel=bool(p_item.get("is_pie_rel", self.mapper.is_pie)),
+                        enabled=bool(p_item.get("enabled", True)),
+                    )
+                )
+            except (KeyError, ValueError):
+                continue
+        self.patches = restored
+        self.save()
+
+    def _push_patch_undo(self) -> None:
+        self._patch_undo_stack.append(self._snapshot_patches_state())
+        if len(self._patch_undo_stack) > 50:
+            self._patch_undo_stack.pop(0)
+        self._patch_redo_stack.clear()
+
+    def can_undo_patch(self) -> bool:
+        return bool(self._patch_undo_stack)
+
+    def can_redo_patch(self) -> bool:
+        return bool(self._patch_redo_stack)
+
+    def undo_patch(self) -> bool:
+        if not self._patch_undo_stack:
+            return False
+        self._patch_redo_stack.append(self._snapshot_patches_state())
+        prev = self._patch_undo_stack.pop()
+        self._restore_patches_state(prev)
+        return True
+
+    def redo_patch(self) -> bool:
+        if not self._patch_redo_stack:
+            return False
+        self._patch_undo_stack.append(self._snapshot_patches_state())
+        nxt = self._patch_redo_stack.pop()
+        self._restore_patches_state(nxt)
+        return True
+
     def upsert_patch(
         self,
         static_addr: int,
@@ -591,6 +716,7 @@ class ProjectDB:
         orig_bytes: bytes | list[int] | None = None,
         enabled: bool = True,
     ) -> PatchEntry:
+        self._push_patch_undo()
         p_raw = bytes(patch_bytes)
         p_hex = p_raw.hex()
 
@@ -625,19 +751,26 @@ class ProjectDB:
     def set_patch_enabled(self, index: int, enabled: bool) -> PatchEntry | None:
         if not (0 <= index < len(self.patches)):
             return None
+        self._push_patch_undo()
         self.patches[index].enabled = bool(enabled)
         self.save()
         return self.patches[index]
 
     def remove_patches_by_indices(self, indices: list[int]) -> list[PatchEntry]:
+        valid = [idx for idx in sorted(set(indices), reverse=True) if 0 <= idx < len(self.patches)]
+        if not valid:
+            return []
+        self._push_patch_undo()
         removed: list[PatchEntry] = []
-        for idx in sorted(set(indices), reverse=True):
-            if 0 <= idx < len(self.patches):
-                removed.append(self.patches.pop(idx))
+        for idx in valid:
+            removed.append(self.patches.pop(idx))
         self.save()
         return removed
 
     def clear_all_patches(self) -> list[PatchEntry]:
+        if not self.patches:
+            return []
+        self._push_patch_undo()
         removed = list(self.patches)
         self.patches.clear()
         self.save()

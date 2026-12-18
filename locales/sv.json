@@ -1,0 +1,315 @@
+{
+  "_meta": {
+    "code": "sv",
+    "name": "Svenska",
+    "order": 19
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 PEKARE",
+    "acc_badge_compare": "⚖ JÄMFÖR",
+    "acc_badge_modify": "⚡ ÄNDRAR",
+    "acc_badge_read": "👁 LÄSER",
+    "acc_badge_write": "✏ SKRIVER",
+    "btn_back": "← Tillbaka",
+    "btn_cancel": "Avbryt [Esc]",
+    "btn_commands": "☰ Kommandon",
+    "btn_continue": "▶ Fortsätt [F9]",
+    "btn_decompile": "⚙ Dekompilera (Ghidra)",
+    "btn_delete": "Ta bort",
+    "btn_disable": "Inaktivera",
+    "btn_enable": "Aktivera",
+    "btn_find": "Sök",
+    "btn_fullscreen": "⛶ Helskärm [F11]",
+    "btn_funcs_toggle": "☰ Funktioner",
+    "btn_ghidra_path": "Ghidra-sökväg...",
+    "btn_goto": "Gå till",
+    "btn_inspect": "Inspektera",
+    "btn_nexti": "⤵ Stega över (ni) [F8]",
+    "btn_open": "📂 Öppna Binär",
+    "btn_restart": "↺ Starta om Entry",
+    "btn_save": "Spara [Enter]",
+    "btn_save_del": "✕ Ta bort & Återställ",
+    "btn_save_reset": "↺ Återställ Allt",
+    "btn_send": "Skicka",
+    "btn_settings": "⚙ Inställningar",
+    "btn_stepi": "↓ Stega in (si) [F7]",
+    "chk_follow_rip": "Följ RIP",
+    "col_addr": "Adress",
+    "col_func": "Funktion",
+    "ctx_bp_here": "● Sätt brytpunkt här",
+    "ctx_bp_next": "⏭ Brytpunkt på Nästa (+1)",
+    "ctx_c_func_rename": "✏ Byt namn på funktion (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Hitta XREFs till denna funktion [X]",
+    "ctx_c_sym_rename": "✏ Byt namn på symbol / variabel (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Lägg till Watchpoint på variabel",
+    "ctx_c_sym_xrefs": "🔍 Hitta XREFs till denna symbol [X]",
+    "ctx_data_details": "📋 Fullständiga detaljer & innehåll (Vad den gör / Värde)...",
+    "ctx_data_hex": "🔢 Öppna i Hex-redigerare",
+    "ctx_data_rename": "🏷 Byt namn på Data / Pekare [N]",
+    "ctx_data_xrefs": "🔍 Hitta XREFs [X]",
+    "ctx_dump_edit": "✏ Redigera byte (RAM / Offline ELF)",
+    "ctx_dump_highlight": "🎯 Markera adress i kod",
+    "ctx_func_bp": "● Växla Breakpoint vid ingång [F2]",
+    "ctx_func_cfg": "🕸 Öppna CFG-graf [Mellanslag]",
+    "ctx_func_dyn": "⚡ Gå till funktion i Dynamisk vy",
+    "ctx_func_hex": "🔍 Visa i Hex Dump",
+    "ctx_func_rename": "✏ Byt namn på funktion [N]",
+    "ctx_go_false": "↓ Gå till FALSK gren (+1)",
+    "ctx_go_rip": "🎯 Tillbaka till GDB RIP",
+    "ctx_go_true": "↗ Gå till SANN gren / Call",
+    "ctx_imp_bp": "● Växla Breakpoint på PLT-stub [F2]",
+    "ctx_imp_plt": "↗ Hoppa till PLT-stub i disassembly",
+    "ctx_imp_xrefs": "🔍 Hitta alla anropare (XREFs) [X]",
+    "ctx_reg_edit": "✏ Redigera registervärde",
+    "ctx_reg_hex": "🔍 Följ adress i Hex Dump",
+    "ctx_reg_wp": "👁 Lägg till Watchpoint på adress",
+    "ctx_run_here": "▶ Kör hit",
+    "ctx_scan_write": "✏ Ändra värde i RAM",
+    "ctx_str_hex": "🔍 Visa sträng i Hex Dump",
+    "ctx_str_rename": "🏷 Byt namn på strängetikett [N]",
+    "ctx_str_xrefs": "🔍 Hitta XREFs till denna sträng [X]",
+    "ctx_struct_who": "🔎 Vem kommer åt detta fält?",
+    "ctx_struct_wp": "👁 Watchpoint på fält",
+    "ctx_vw_bp": "● Breakpoint på denna instruktion",
+    "ctx_vw_hex": "🔍 Visa Mål / Flagga i Minne (Hex Dump)",
+    "ctx_vw_inspect": "📋 Inspektera Live-mål (ASCII / Hex / Pekare)",
+    "ctx_vw_jump": "↗ Gå till denna instruktion i Disassembly",
+    "ctx_vw_nop": "⊘ Ersätt instruktion med NOP",
+    "ctx_wp_add": "👁 Lägg till Watchpoint",
+    "di_acc_hdr": "🔎 Instruktioner som kommer åt denna variabel (dubbelklick = gå till kod)",
+    "di_all_active": "• Fullt aktiv (läst, skriven och jämförd).",
+    "di_ascii_lbl": "ASCII / Sträng",
+    "di_beh_hdr": "🧠 Beteendeanalys (Vad den gör / INTE gör)",
+    "di_btn_close": "Stäng",
+    "di_btn_hex": "🔢 Hex-redigerare",
+    "di_btn_refresh": "🔄 Uppdatera RAM",
+    "di_btn_rename": "🏷 Byt namn",
+    "di_btn_who": "🔎 Vem kommer åt (Live)",
+    "di_bytes_read": "{n} byte lästa",
+    "di_bytes_until_nul": "{n} byte till \\0",
+    "di_col_addr": "Adress",
+    "di_col_desc": "Beskrivning",
+    "di_col_func": "Funktion",
+    "di_col_insn": "Instruktion",
+    "di_col_note": "Detalj / Upplösning",
+    "di_col_type": "Typ",
+    "di_col_val": "Nuvarande Värde",
+    "di_does_addr": "• Dess adress skickas som pekare (`lea`) på {n} platser.",
+    "di_does_cmp": "• Används i {n} JÄMFÖRELSER (cmp/test).",
+    "di_does_fptr": "• Anropas indirekt som FUNKTIONSPEKARE (call/jmp [addr]).",
+    "di_does_funcs": "• Berörda funktioner ({n}): {funcs}",
+    "di_does_hdr": "✅ VAD DEN GÖR:",
+    "di_does_not_hdr": "⛔ VAD DEN INTE GÖR:",
+    "di_does_read": "• LÄSES på {n} platser.",
+    "di_does_write": "• SKRIVS/ÄNDRAS på {tot} platser ({w} skrivningar, {m} in-place).",
+    "di_guess_ascii": "🔤 ASCII Strängbuffert (\"{val}\")",
+    "di_guess_got": "📋 GOT / IAT-tabell ({sec} — extern funktionspekare)",
+    "di_guess_hash": "🔐 Möjlig Hash / Nyckel / Krypterad data ({n} unika byte)",
+    "di_guess_node": "🌳 Möjlig Träd- / Listnod ({n} pekare vid {offs})",
+    "di_guess_ptr": "🧱 Struct med Pekare vid +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Skalär / Räknare / Numerisk array",
+    "di_guess_strarr": "🔤 Strängarray (`char *[]`, {n} pekare)",
+    "di_guess_vtable": "⚡ VTable / Funktionstabell ({n} kodpekare)",
+    "di_meta_fmt": "Original: {orig}  |  Statisk: {st}  |  Runtime: {rt}  |  Sektion: {sec}  |  Storlek: {sz}",
+    "di_none_op": "• Inga operationer upptäckta.",
+    "di_not_cmp": "• Används INTE direkt i cmp/test-instruktioner.",
+    "di_not_fptr": "• Anropas INTE direkt som funktionspekare.",
+    "di_not_read": "• INGA direkta läsningar upptäckta i statisk disassembly.",
+    "di_not_refs": "• Inga direkta statiska kodreferenser hittades.",
+    "di_not_write": "• Skrivs ALDRIG direkt av statisk kod.",
+    "di_ptr_data": "📦 Pekar på data: {name}",
+    "di_ptr_func": "⚡ Pekar på funktion: {name}",
+    "di_ptr_near": "🔗 Intern pekare (samma RAM-område — dubbelklicka för att följa)",
+    "di_ptr_null": "Nulladress (NULL)",
+    "di_ptr_scalar": "Numeriskt värde / ej pekare",
+    "di_ptr_str": "🔤 Pekar på sträng: \"{val}\"",
+    "di_src_lbl": "Källa",
+    "di_start_gdb_hint": "Starta GDB för att läsa värde från RAM",
+    "di_struct_hint": "64B + referensheuristik",
+    "di_struct_lbl": "🧩 Upptäckt Struktur",
+    "di_title": "📋 Variabeldetaljer — {name} ({addr})",
+    "di_unmapped": "(omappad på disk / oinitierad .bss)",
+    "di_val_hdr": "📦 Nuvarande Innehåll",
+    "di_val_hdr_src": "📦 Nuvarande Innehåll — {src}",
+    "dlg_ghidra_prof_title": "⚙ Ghidra Decompiler-profiler",
+    "dlg_libs_add": "+ Lägg till .so…",
+    "dlg_libs_apply": "⚡ Tillämpa & Starta GDB",
+    "dlg_libs_hint": "Välj en eller flera biblioteksfiler (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Saknade bibliotek upptäckta: {libs}",
+    "dlg_libs_remove": "✕ Ta bort",
+    "dlg_libs_title": "📚 Delade bibliotek (.so) — {name}",
+    "dlg_rename_hdr": "Välj objekt att byta namn på (lämna tomt för att återställa original):",
+    "dlg_rename_new": "Nytt namn:",
+    "dlg_rename_reset": "Återställ original",
+    "dlg_rename_title": "Byt namn på Symbol / Variabel / Etikett [N]",
+    "dlg_snap_title": "📸 Tillstånds-Snapshot & Diff (Register / Flaggor / Minne)",
+    "dlg_struct_new": "Ny Struct",
+    "dlg_struct_title": "🧱 C Struct-redigerare",
+    "dlg_who_title": "🔎 Vem kommer åt: {target}",
+    "err_detail_lbl": "Detalj",
+    "err_solution_lbl": "Lösning",
+    "frame_live": "2. Livevy ($rip — Kompakt)",
+    "frame_map": "1. Live RAM-processkarta (GDB | >>> Grön = RIP | Röd = BP)",
+    "lbl_addr_reg": "Adress / Reg:",
+    "lbl_func": "Funk:",
+    "mode_dynamic": "⚡ Dynamisk GDB",
+    "mode_static": "📘 Statisk ELF",
+    "mp_btn_apply": "Tillämpa",
+    "msg_branch_default": "GREN: Klicka på en instruktion till vänster för SANN / FALSK.",
+    "msg_next_default": "NÄSTA ÅTGÄRD: Öppna en ELF-fil för att ladda RAM-kartan från GDB.",
+    "no_binary": "Ingen fil öppen",
+    "qa_comment": "💬 Kommentar [;]",
+    "qa_rename": "🏷 Byt namn [N]",
+    "ren_cur_func": "Nuvarande funktion: {name} ({addr})",
+    "ren_func": "Funktion: {name} ({addr})",
+    "ren_func_here": "Funktion på denna adress: {name} ({addr})",
+    "ren_global_data": "Global / Dataadress: {addr}{sec} ({cur})",
+    "ren_jump_label": "Hoppetikett: {name} ({addr})",
+    "ren_label_here": "Etikett på denna rad ({addr})",
+    "ren_no_alias": "inget alias",
+    "ren_stack_var": "Stackvariabel {tok} i {owner} ({alias})",
+    "ren_target_func": "Målfunktion: {name} ({addr})",
+    "set_auto_decomp": "Dekompilera automatiskt med Ghidra vid laddning",
+    "set_bin_dir": "Binärmapp:",
+    "set_browse": "Bläddra...",
+    "set_dark": "Mörkt (Svart)",
+    "set_font": "Teckenstorlek:",
+    "set_fullscreen": "Starta i helskärm (F11)",
+    "set_lang": "Språk:",
+    "set_light": "Ljust (Vitt)",
+    "set_sec_beh": "Analys & Ghidra",
+    "set_sec_paths": "Sparade sökvägar",
+    "set_sec_ui": "Utseende, Tema & Språk",
+    "set_theme": "Färgläge:",
+    "set_timeout": "Ghidra timeout (sek):",
+    "set_title": "Inställningar — conf/settings.json",
+    "tab_bp": "Brytpunkter",
+    "tab_c_code": "C-kod (Ghidra)",
+    "tab_dump": "Hex-dump",
+    "tab_gdb_console": "GDB-konsol",
+    "tab_patch_mgr": "Patchhanterare",
+    "tab_prog_io": "Programterminal (STDIN/STDOUT)",
+    "tab_regs": "CPU-register & Flaggor",
+    "tab_saves": "Sparade",
+    "tab_strings": "Strängar",
+    "va_flt_all": "Alla",
+    "va_flt_reads": "👁 Läs / Jämför",
+    "va_flt_writes": "✏ Skriv / Ändra",
+    "welcome_cta": "📂 Öppna ELF-fil…",
+    "wp_btn_create": "Skapa Watchpoint",
+    "wp_mode_access": "Läs/Skriv (awatch)",
+    "wp_mode_read": "Läsning (rwatch)",
+    "wp_mode_write": "Skrivning (watch)",
+    "wp_title": "Lägg till Watchpoint (Hårdvara / Minne)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Icke-inbyggd CPU-arkitektur"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Skadad JSON-konfigurations-/projektfil"
+    },
+    "EMPTY_FILE": {
+      "title": "Tom fil (0 byte)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Filen hittades inte"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Processen körs (inte pausad)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB inte installerat"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "GDB-session avslutad"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless hittades inte"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Java-kompileringsfel i Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Timeout för Ghidra-dekompilering överskriden"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Inkompatibel GLIBC-version"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Gräns för hårdvaru-watchpoints nådd (max 4)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Ogiltigt binärformat eller skadade headers"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Mapp vald istället för binärfil"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Omappad eller oläsbar minnesadress"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Saknat delat bibliotek (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Strippad binär (inga felsökningssymboler)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Ogiltig Assembly-syntax"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Patch större än originalinstruktionen"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Saknar körningsbehörighet (+x)"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine ej konfigurerat"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace blockerat (Yama / Anti-Debug)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Fjärranslutning till GDB misslyckades"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Sökvärdet är inkompatibelt med vald typ"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Skript kördes utan laddad binärfil"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Körningsfel i Python-skript"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Syntaxfel i Python-skript"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Odefinierad variabel eller attribut i skript"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Avbruten: SIGABRT (Stack Smashing / Heap / assert)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Aritmetiskt fel (SIGFPE — division med noll)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Ogiltig instruktion (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Krasch: Segmenteringsfel (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Textfil eller skript (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Dump/Export kördes före OEP-dekryptering"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX inte installerat"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Hårdvaru-watchpoint kräver aktiv GDB-session"
+    }
+  }
+}

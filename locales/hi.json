@@ -1,0 +1,319 @@
+{
+  "_meta": {
+    "code": "hi",
+    "name": "हिन्दी",
+    "order": 12
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 पॉइंटर",
+    "acc_badge_compare": "⚖ तुलना",
+    "acc_badge_modify": "⚡ संशोधन",
+    "acc_badge_read": "👁 पठन",
+    "acc_badge_write": "✏ लेखन",
+    "btn_back": "← पीछे",
+    "btn_cancel": "रद्द करें [Esc]",
+    "btn_commands": "☰ कमांड",
+    "btn_continue": "▶ जारी रखें [F9]",
+    "btn_decompile": "⚙ डीकंपाइल (Ghidra)",
+    "btn_delete": "हटाएं",
+    "btn_disable": "अक्षम",
+    "btn_enable": "सक्षम",
+    "btn_find": "खोजें",
+    "btn_fullscreen": "⛶ फुलस्क्रीन [F11]",
+    "btn_funcs_toggle": "☰ फ़ंक्शन",
+    "btn_ghidra_path": "Ghidra पथ...",
+    "btn_goto": "जाएं",
+    "btn_inspect": "जांचें",
+    "btn_nexti": "⤵ अगला चरण (ni) [F8]",
+    "btn_open": "📂 बाइनरी खोलें",
+    "btn_restart": "↺ एंट्री रीस्टार्ट",
+    "btn_save": "सहेजें [Enter]",
+    "btn_save_del": "✕ हटाएं और पुनर्स्थापित करें",
+    "btn_save_reset": "↺ सभी रीसेट करें",
+    "btn_send": "भेजें",
+    "btn_settings": "⚙ सेटिंग्स",
+    "btn_stepi": "↓ अंदर जाएं (si) [F7]",
+    "chk_follow_rip": "RIP फ़ॉलो करें",
+    "col_addr": "पता",
+    "col_func": "फ़ंक्शन",
+    "ctx_bp_here": "● यहाँ ब्रेकपॉइंट लगाएं",
+    "ctx_bp_next": "⏭ अगले पर ब्रेकपॉइंट (+1)",
+    "ctx_c_func_rename": "✏ फ़ंक्शन का नाम बदलें (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 इस फ़ंक्शन के XREFs खोजें [X]",
+    "ctx_c_sym_rename": "✏ प्रतीक / वेरिएबल का नाम बदलें (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 वेरिएबल पर Watchpoint जोड़ें",
+    "ctx_c_sym_xrefs": "🔍 इस प्रतीक के XREFs खोजें [X]",
+    "ctx_data_details": "📋 पूरा विवरण और सामग्री (यह क्या करता है / मान)...",
+    "ctx_data_hex": "🔢 Hex संपादक में खोलें",
+    "ctx_data_rename": "🏷 डेटा / पॉइंटर का नाम बदलें [N]",
+    "ctx_data_xrefs": "🔍 XREFs खोजें [X]",
+    "ctx_dump_edit": "✏ बाइट्स संपादित करें (RAM / ऑफ़लाइन ELF)",
+    "ctx_dump_highlight": "🎯 कोड में पता हाइलाइट करें",
+    "ctx_func_bp": "● प्रवेश पर ब्रेकपॉइंट टॉगल करें [F2]",
+    "ctx_func_cfg": "🕸 CFG ग्राफ़ खोलें [Space]",
+    "ctx_func_dyn": "⚡ डायनामिक दृश्य में फ़ंक्शन पर जाएं",
+    "ctx_func_hex": "🔍 Hex Dump में दिखाएं",
+    "ctx_func_rename": "✏ फ़ंक्शन का नाम बदलें [N]",
+    "ctx_go_false": "↓ FALSE शाखा पर जाएं (+1)",
+    "ctx_go_rip": "🎯 GDB RIP पर वापस जाएं",
+    "ctx_go_true": "↗ TRUE शाखा / Call पर जाएं",
+    "ctx_imp_bp": "● PLT स्टब पर ब्रेकपॉइंट टॉगल करें [F2]",
+    "ctx_imp_plt": "↗ डिसअसेंबली में PLT स्टब पर जाएं",
+    "ctx_imp_xrefs": "🔍 सभी कॉलर्स (XREFs) खोजें [X]",
+    "ctx_reg_edit": "✏ रजिस्टर मान संपादित करें",
+    "ctx_reg_hex": "🔍 Hex Dump में पता देखें",
+    "ctx_reg_wp": "👁 पते पर Watchpoint जोड़ें",
+    "ctx_run_here": "▶ यहाँ तक चलाएं",
+    "ctx_scan_write": "✏ RAM में मान बदलें",
+    "ctx_str_hex": "🔍 Hex Dump में स्ट्रिंग दिखाएं",
+    "ctx_str_rename": "🏷 स्ट्रिंग लेबल का नाम बदलें [N]",
+    "ctx_str_xrefs": "🔍 इस स्ट्रिंग के XREFs खोजें [X]",
+    "ctx_struct_who": "🔎 इस फ़ील्ड को कौन एक्सेस करता है?",
+    "ctx_struct_wp": "👁 फ़ील्ड पर Watchpoint",
+    "ctx_vw_bp": "● इस निर्देश पर ब्रेकपॉइंट",
+    "ctx_vw_hex": "🔍 मेमोरी में लक्ष्य देखें (Hex Dump)",
+    "ctx_vw_inspect": "📋 लाइव लक्ष्य जांचें (ASCII / Hex / पॉइंटर)",
+    "ctx_vw_jump": "↗ डिसअसेंबली में इस निर्देश पर जाएं",
+    "ctx_vw_nop": "⊘ निर्देश को NOP से बदलें",
+    "ctx_wp_add": "👁 Watchpoint जोड़ें",
+    "di_acc_hdr": "🔎 इस वेरिएबल को एक्सेस करने वाले निर्देश (डबल-क्लिक = कोड पर जाएं)",
+    "di_all_active": "• पूरी तरह सक्रिय (पढ़ना, लिखना और तुलना)।",
+    "di_ascii_lbl": "ASCII / स्ट्रिंग",
+    "di_beh_hdr": "🧠 व्यवहार विश्लेषण (क्या करता है / क्या नहीं करता)",
+    "di_btn_close": "बंद करें",
+    "di_btn_hex": "🔢 Hex संपादक",
+    "di_btn_refresh": "🔄 RAM ताज़ा करें",
+    "di_btn_rename": "🏷 नाम बदलें",
+    "di_btn_who": "🔎 कौन छूता है (लाइव)",
+    "di_bytes_read": "{n} बाइट्स पढ़े गए",
+    "di_bytes_until_nul": "\\0 तक {n} बाइट्स",
+    "di_col_addr": "पता",
+    "di_col_desc": "विवरण",
+    "di_col_func": "फ़ंक्शन",
+    "di_col_insn": "निर्देश",
+    "di_col_note": "विवरण / रिज़ॉल्यूशन",
+    "di_col_type": "प्रकार",
+    "di_col_val": "वर्तमान मान",
+    "di_does_addr": "• {n} स्थानों पर इसका पता पॉइंटर (`lea`) के रूप में पास किया गया।",
+    "di_does_cmp": "• {n} तुलनाओं (cmp/test) में उपयोग किया गया।",
+    "di_does_fptr": "• फ़ंक्शन पॉइंटर के रूप में अप्रत्यक्ष रूप से कॉल होता है (call/jmp [addr])।",
+    "di_does_funcs": "• संबंधित फ़ंक्शन ({n}): {funcs}",
+    "di_does_hdr": "✅ यह क्या करता है:",
+    "di_does_not_hdr": "⛔ यह क्या नहीं करता:",
+    "di_does_read": "• {n} स्थानों पर पढ़ा गया।",
+    "di_does_write": "• {tot} स्थानों पर लिखा/संशोधित ({w} लेखन, {m} इन-प्लेस)।",
+    "di_guess_ascii": "🔤 ASCII स्ट्रिंग बफ़र (\"{val}\")",
+    "di_guess_got": "📋 GOT / IAT तालिका ({sec} — बाहरी फ़ंक्शन पॉइंटर)",
+    "di_guess_hash": "🔐 संभावित हैश / कुंजी / एन्क्रिप्टेड डेटा ({n} अद्वितीय बाइट्स)",
+    "di_guess_node": "🌳 संभावित ट्री / लिंक्ड लिस्ट नोड ({offs} पर {n} पॉइंटर)",
+    "di_guess_ptr": "🧱 +0x{off:02x} पर पॉइंटर के साथ स्ट्रक्ट ({note})",
+    "di_guess_scalar": "🔢 स्केलर / काउंटर / संख्या ऐरे",
+    "di_guess_strarr": "🔤 स्ट्रिंग ऐरे (`char *[]`, {n} पॉइंटर)",
+    "di_guess_vtable": "⚡ VTable / फ़ंक्शन तालिका ({n} कोड पॉइंटर)",
+    "di_meta_fmt": "मूल: {orig}  |  स्थिर: {st}  |  रनटाइम: {rt}  |  सेक्शन: {sec}  |  आकार: {sz}",
+    "di_none_op": "• कोई ऑपरेशन नहीं मिला।",
+    "di_not_cmp": "• cmp/test निर्देशों में सीधे उपयोग नहीं किया गया।",
+    "di_not_fptr": "• फ़ंक्शन पॉइंटर के रूप में सीधे कॉल नहीं होता।",
+    "di_not_read": "• स्थिर डिसअसेंबली में कोई प्रत्यक्ष पठन नहीं।",
+    "di_not_refs": "• कोई प्रत्यक्ष स्थिर कोड संदर्भ नहीं मिला।",
+    "di_not_write": "• स्थिर कोड द्वारा सीधे नहीं लिखा गया।",
+    "di_ptr_data": "📦 डेटा की ओर इंगित: {name}",
+    "di_ptr_func": "⚡ फ़ंक्शन की ओर इंगित: {name}",
+    "di_ptr_near": "🔗 आंतरिक पॉइंटर (समान RAM क्षेत्र — फ़ॉलो करने के लिए डबल-क्लिक करें)",
+    "di_ptr_null": "नल पता (NULL)",
+    "di_ptr_scalar": "संख्यात्मक मान / पॉइंटर नहीं",
+    "di_ptr_str": "🔤 स्ट्रिंग की ओर इंगित: \"{val}\"",
+    "di_src_lbl": "स्रोत",
+    "di_start_gdb_hint": "RAM से लाइव मान पढ़ने के लिए GDB शुरू करें",
+    "di_struct_hint": "64B + संदर्भ अनुमान",
+    "di_struct_lbl": "🧩 पहचानी गई संरचना",
+    "di_title": "📋 वेरिएबल विवरण — {name} ({addr})",
+    "di_unmapped": "(डिस्क पर मैप नहीं / अनइनिशियलाइज़्ड .bss)",
+    "di_val_hdr": "📦 वर्तमान सामग्री",
+    "di_val_hdr_src": "📦 वर्तमान सामग्री — {src}",
+    "dlg_ghidra_prof_title": "⚙ Ghidra डीकंपाइलर प्रोफ़ाइल",
+    "dlg_libs_add": "+ .so जोड़ें…",
+    "dlg_libs_apply": "⚡ लागू करें और GDB शुरू करें",
+    "dlg_libs_hint": "एक या अधिक लाइब्रेरी फ़ाइलें (.so / .so.*) चुनें:",
+    "dlg_libs_missing": "⚠ अनुपलब्ध लाइब्रेरी मिलीं: {libs}",
+    "dlg_libs_remove": "✕ हटाएं",
+    "dlg_libs_title": "📚 साझा लाइब्रेरी (.so) — {name}",
+    "dlg_rename_hdr": "नाम बदलने के लिए आइटम चुनें (मूल पुनर्स्थापित करने के लिए खाली छोड़ें):",
+    "dlg_rename_new": "नया नाम:",
+    "dlg_rename_reset": "मूल पुनर्स्थापित करें",
+    "dlg_rename_title": "प्रतीक / वेरिएबल / लेबल का नाम बदलें [N]",
+    "dlg_snap_title": "📸 स्टेट स्नैपशॉट और डिफ़ (रजिस्टर / फ्लैग / मेमोरी)",
+    "dlg_struct_new": "नया स्ट्रक्ट",
+    "dlg_struct_title": "🧱 C स्ट्रक्ट संपादक",
+    "dlg_who_title": "🔎 कौन एक्सेस करता है: {target}",
+    "err_detail_lbl": "विवरण",
+    "err_solution_lbl": "समाधान",
+    "frame_live": "2. लाइव व्यू ($rip)",
+    "frame_map": "1. लाइव RAM प्रोसेस मैप (GDB | >>> हरा = RIP | लाल = BP)",
+    "lbl_addr_reg": "पता / रजिस्टर:",
+    "lbl_args": "तर्क:",
+    "lbl_filter": "फ़िल्टर:",
+    "lbl_func": "फ़ंक्शन:",
+    "mode_dynamic": "⚡ डायनामिक GDB",
+    "mode_static": "📘 स्टैटिक ELF",
+    "mp_btn_apply": "लागू करें",
+    "msg_branch_default": "शाखा: TRUE/FALSE देखने के लिए बाईं ओर निर्देश पर क्लिक करें।",
+    "msg_next_default": "अगला कदम: GDB से मैप लोड करने के लिए ELF फ़ाइल खोलें।",
+    "no_binary": "कोई बाइनरी नहीं",
+    "qa_comment": "💬 टिप्पणी [;]",
+    "qa_rename": "🏷 नाम बदलें [N]",
+    "ren_cur_func": "वर्तमान फ़ंक्शन: {name} ({addr})",
+    "ren_func": "फ़ंक्शन: {name} ({addr})",
+    "ren_func_here": "इस पते पर फ़ंक्शन: {name} ({addr})",
+    "ren_global_data": "ग्लोबल / डेटा पता: {addr}{sec} ({cur})",
+    "ren_global_rip": "ग्लोबल / RIP-rel प्रतीक: {addr}{sec} ({cur})",
+    "ren_jump_label": "जंप लेबल: {name} ({addr})",
+    "ren_label_here": "इस पंक्ति पर लेबल ({addr})",
+    "ren_no_alias": "कोई उपनाम नहीं",
+    "ren_stack_var": "स्टैक वेरिएबल {tok} ({owner} में / {alias})",
+    "ren_target_func": "लक्ष्य फ़ंक्शन: {name} ({addr})",
+    "set_auto_decomp": "खोलते ही Ghidra डीकंपाइल चलाएं",
+    "set_bin_dir": "बाइनरी फ़ोल्डर:",
+    "set_browse": "ब्राउज़...",
+    "set_dark": "डार्क (काला)",
+    "set_font": "फ़ॉन्ट आकार:",
+    "set_fullscreen": "फुलस्क्रीन में शुरू करें (F11)",
+    "set_lang": "भाषा:",
+    "set_light": "लाइट (सफ़ेद)",
+    "set_sec_beh": "विश्लेषण और Ghidra",
+    "set_sec_paths": "सहेजे गए पथ",
+    "set_sec_ui": "थीम और भाषा",
+    "set_theme": "रंग मोड:",
+    "set_timeout": "Ghidra टाइमआउट (सेकंड):",
+    "set_title": "सेटिंग्स — conf/settings.json",
+    "tab_bp": "ब्रेकपॉइंट",
+    "tab_c_code": "C कोड (Ghidra)",
+    "tab_dump": "हेक्स डंप",
+    "tab_gdb_console": "GDB कंसोल",
+    "tab_patch_mgr": "पैच मैनेजर",
+    "tab_prog_io": "प्रोग्राम टर्मिनल (STDIN/STDOUT)",
+    "tab_regs": "CPU रजिस्टर और फ्लैग",
+    "tab_saves": "सहेजे गए",
+    "tab_stack": "स्टैक ($rsp)",
+    "tab_strings": "स्ट्रिंग्स",
+    "va_flt_all": "सभी",
+    "va_flt_reads": "👁 पठन / तुलना",
+    "va_flt_writes": "✏ लेखन / संशोधन",
+    "welcome_cta": "📂 ELF बाइनरी खोलें…",
+    "wp_btn_create": "Watchpoint बनाएं",
+    "wp_mode_access": "पठन/लेखन (awatch)",
+    "wp_mode_read": "पठन (rwatch)",
+    "wp_mode_write": "लेखन (watch)",
+    "wp_title": "Watchpoint जोड़ें (हार्डवेयर / मेमोरी)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "गैर-नेटिव CPU आर्किटेक्चर"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "दूषित JSON कॉन्फ़िग/प्रोजेक्ट फ़ाइल"
+    },
+    "EMPTY_FILE": {
+      "title": "खाली फ़ाइल (0 बाइट)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "फ़ाइल नहीं मिली"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "प्रक्रिया चल रही है (विराम पर नहीं)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB इंस्टॉल नहीं है"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "GDB सत्र समाप्त हो गया"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless नहीं मिला"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Ghidra Headless में Java स्क्रिप्ट संकलन त्रुटि"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Ghidra डीकंपाइलेशन टाइमआउट"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "असंगत GLIBC संस्करण"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "CPU हार्डवेयर वॉचपॉइंट सीमा पूरी (अधिकतम 4)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "अमान्य बाइनरी प्रारूप या दूषित हेडर"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "बाइनरी के बजाय फ़ोल्डर चुना गया"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "अनमैप्ड या अपठनीय मेमोरी पता"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "साझा लाइब्रेरी (.so / .dll) अनुपस्थित"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "स्ट्रिप्ड बाइनरी (कोई डीबग प्रतीक नहीं)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "अमान्य असेंबली निर्देश सिंटैक्स"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "पैच मूल निर्देश से बड़ा है"
+    },
+    "PERMISSION_DENIED": {
+      "title": "निष्पादन अनुमति (+x) अनुपस्थित"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine कॉन्फ़िगर नहीं है"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace अवरुद्ध (Yama / एंटी-डीबग)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "रिमोट GDB कनेक्शन विफल"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "खोज मान चयनित प्रकार से असंगत है"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "बिना बाइनरी लोड किए स्क्रिप्ट चलाई गई"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Python स्क्रिप्ट में रनटाइम त्रुटि"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Python स्क्रिप्ट में सिंटैक्स त्रुटि"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "स्क्रिप्ट में अज्ञात वेरिएबल या एट्रिब्यूट"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "अवरोध: SIGABRT (स्टैक स्मैशिंग / हीप करप्शन)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "अंकगणितीय त्रुटि (SIGFPE — शून्य से विभाजन)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "अवैध निर्देश (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "क्रैश: सेगमेंटेशन फ़ॉल्ट (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "टेक्स्ट फ़ाइल या स्क्रिप्ट (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "OEP डिक्रिप्शन से पहले डंप/एक्सपोर्ट किया गया"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX इंस्टॉल नहीं है"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "हार्डवेयर वॉचपॉइंट के लिए सक्रिय GDB आवश्यक है"
+    }
+  }
+}

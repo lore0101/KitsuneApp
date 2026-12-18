@@ -1,0 +1,316 @@
+{
+  "_meta": {
+    "code": "cs",
+    "name": "Čeština",
+    "order": 20
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 UKAZATEL",
+    "acc_badge_compare": "⚖ POROVNÁNÍ",
+    "acc_badge_modify": "⚡ ÚPRAVA",
+    "acc_badge_read": "👁 ČTENÍ",
+    "acc_badge_write": "✏ ZÁPIS",
+    "btn_back": "← Zpět",
+    "btn_cancel": "Zrušit [Esc]",
+    "btn_commands": "☰ Příkazy",
+    "btn_continue": "▶ Pokračovat [F9]",
+    "btn_decompile": "⚙ Dekompilovat (Ghidra)",
+    "btn_delete": "Smazat",
+    "btn_disable": "Vypnout",
+    "btn_enable": "Zapnout",
+    "btn_find": "Najít",
+    "btn_fullscreen": "⛶ Celá obrazovka [F11]",
+    "btn_funcs_toggle": "☰ Funkce",
+    "btn_ghidra_path": "Cesta Ghidra...",
+    "btn_goto": "Přejít",
+    "btn_inspect": "Zobrazit",
+    "btn_nexti": "⤵ Krok přes (ni) [F8]",
+    "btn_open": "📂 Otevřít soubor",
+    "btn_save": "Uložit [Enter]",
+    "btn_save_del": "✕ Odebrat a obnovit",
+    "btn_save_reset": "↺ Resetovat vše",
+    "btn_send": "Odeslat",
+    "btn_settings": "⚙ Nastavení",
+    "btn_stepi": "↓ Krok dovnitř (si) [F7]",
+    "chk_follow_rip": "Sledovat RIP",
+    "col_addr": "Adresa",
+    "col_func": "Funkce",
+    "ctx_bp_here": "● Nastavit BP zde",
+    "ctx_bp_next": "⏭ BP na další instrukci (+1)",
+    "ctx_c_func_rename": "✏ Přejmenovat funkci (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Najít XREFs k této funkci [X]",
+    "ctx_c_sym_rename": "✏ Přejmenovat symbol / proměnnou (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Přidat Watchpoint na proměnnou",
+    "ctx_c_sym_xrefs": "🔍 Najít XREFs k tomuto symbolu [X]",
+    "ctx_data_details": "📋 Úplné detaily a obsah (Co dělá / Hodnota)...",
+    "ctx_data_hex": "🔢 Otevřít v Hex editoru",
+    "ctx_data_rename": "🏷 Přejmenovat Data / Ukazatel [N]",
+    "ctx_data_xrefs": "🔍 Najít XREFs [X]",
+    "ctx_dump_edit": "✏ Upravit bajty (RAM / Offline ELF)",
+    "ctx_dump_highlight": "🎯 Zvýraznit adresu v kódu",
+    "ctx_func_bp": "● Přepnout Breakpoint na vstupu [F2]",
+    "ctx_func_cfg": "🕸 Otevřít CFG graf [Mezerník]",
+    "ctx_func_dyn": "⚡ Přejít na funkci v Dynamickém zobrazení",
+    "ctx_func_hex": "🔍 Zobrazit v Hex Dump",
+    "ctx_func_rename": "✏ Přejmenovat funkci [N]",
+    "ctx_go_false": "↓ Přejít na větev NEPRAVDA (+1)",
+    "ctx_go_rip": "🎯 Zpět na GDB RIP",
+    "ctx_go_true": "↗ Přejít na větev PRAVDA / Call",
+    "ctx_imp_bp": "● Přepnout Breakpoint na PLT stub [F2]",
+    "ctx_imp_plt": "↗ Přejít na PLT stub v disassembleru",
+    "ctx_imp_xrefs": "🔍 Najít všechny volající (XREFs) [X]",
+    "ctx_reg_edit": "✏ Upravit hodnotu registru",
+    "ctx_reg_hex": "🔍 Sledovat adresu v Hex Dump",
+    "ctx_reg_wp": "👁 Přidat Watchpoint na adresu",
+    "ctx_run_here": "▶ Spustit až sem",
+    "ctx_scan_write": "✏ Upravit hodnotu v RAM",
+    "ctx_str_hex": "🔍 Zobrazit řetězec v Hex Dump",
+    "ctx_str_rename": "🏷 Přejmenovat štítek řetězce [N]",
+    "ctx_str_xrefs": "🔍 Najít XREFs k tomuto řetězci [X]",
+    "ctx_struct_who": "🔎 Kdo přistupuje k tomuto poli?",
+    "ctx_struct_wp": "👁 Watchpoint na pole",
+    "ctx_vw_bp": "● Breakpoint na této instrukci",
+    "ctx_vw_hex": "🔍 Zobrazit Cíl / Flag v paměti (Hex Dump)",
+    "ctx_vw_inspect": "📋 Inspekce živého cíle (ASCII / Hex / Ukazatele)",
+    "ctx_vw_jump": "↗ Přejít na tuto instrukci v Disassembleru",
+    "ctx_vw_nop": "⊘ Nahradit instrukci NOP",
+    "ctx_wp_add": "👁 Přidat Watchpoint",
+    "di_acc_hdr": "🔎 Instrukce přistupující k této proměnné (dvojklik = přejít do kódu)",
+    "di_all_active": "• Plně aktivní (čtení, zápis i porovnání).",
+    "di_ascii_lbl": "ASCII / Řetězec",
+    "di_beh_hdr": "🧠 Analýza chování (Co dělá / Co NEDĚLÁ)",
+    "di_btn_close": "Zavřít",
+    "di_btn_hex": "🔢 Hex editor",
+    "di_btn_refresh": "🔄 Obnovit RAM",
+    "di_btn_rename": "🏷 Přejmenovat",
+    "di_btn_who": "🔎 Kdo přistupuje (Live)",
+    "di_bytes_read": "Načteno {n} bajtů",
+    "di_bytes_until_nul": "{n} bajtů do \\0",
+    "di_col_addr": "Adresa",
+    "di_col_desc": "Popis",
+    "di_col_func": "Funkce",
+    "di_col_insn": "Instrukce",
+    "di_col_note": "Detail / Rozlišení",
+    "di_col_type": "Typ",
+    "di_col_val": "Aktuální hodnota",
+    "di_does_addr": "• Její adresa je předávána jako ukazatel (`lea`) na {n} místech.",
+    "di_does_cmp": "• Použita v {n} POROVNÁNÍCH (cmp/test).",
+    "di_does_fptr": "• Volána nepřímo jako UKAZATEL NA FUNKCI (call/jmp [addr]).",
+    "di_does_funcs": "• Dotčené funkce ({n}): {funcs}",
+    "di_does_hdr": "✅ CO DĚLÁ:",
+    "di_does_not_hdr": "⛔ CO NEDĚLÁ:",
+    "di_does_read": "• ČTENA na {n} místech.",
+    "di_does_write": "• ZAPISOVÁNA/UPRAVOVÁNA na {tot} místech ({w} zápisů, {m} úprav).",
+    "di_guess_ascii": "🔤 ASCII řetězcový buffer (\"{val}\")",
+    "di_guess_got": "📋 Tabulka GOT / IAT ({sec} — ukazatel externí funkce)",
+    "di_guess_hash": "🔐 Možný hash / klíč / šifrovaná data ({n} unikátních bajtů)",
+    "di_guess_node": "🌳 Možný uzel stromu / seznamu ({n} ukazatelů na {offs})",
+    "di_guess_ptr": "🧱 Struct s ukazatelem na +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Skalár / Čítač / Číselné pole",
+    "di_guess_strarr": "🔤 Pole řetězců (`char *[]`, {n} ukazatelů)",
+    "di_guess_vtable": "⚡ VTable / Tabulka funkcí ({n} ukazatelů kódu)",
+    "di_meta_fmt": "Originál: {orig}  |  Stat.: {st}  |  Runtime: {rt}  |  Sekce: {sec}  |  Velikost: {sz}",
+    "di_none_op": "• Nebyly zjištěny žádné operace.",
+    "di_not_cmp": "• NENÍ použita přímo v instrukcích cmp/test.",
+    "di_not_fptr": "• NENÍ volána přímo jako ukazatel na funkci.",
+    "di_not_read": "• Žádná přímá čtení ve statickém disassembleru.",
+    "di_not_refs": "• Nenalezeny žádné přímé statické reference.",
+    "di_not_write": "• NIKDY nezapisována přímo statickým kódem.",
+    "di_ptr_data": "📦 Ukazuje na data: {name}",
+    "di_ptr_func": "⚡ Ukazuje na funkci: {name}",
+    "di_ptr_near": "🔗 Interní ukazatel (stejná oblast RAM — dvojklik pro sledování)",
+    "di_ptr_null": "Nulová adresa (NULL)",
+    "di_ptr_scalar": "Číselná hodnota / není ukazatel",
+    "di_ptr_str": "🔤 Ukazuje na řetězec: \"{val}\"",
+    "di_src_lbl": "Zdroj",
+    "di_start_gdb_hint": "Spusťte GDB pro čtení hodnoty z RAM",
+    "di_struct_hint": "Heuristika 64B + reference",
+    "di_struct_lbl": "🧩 Zjištěná struktura",
+    "di_title": "📋 Detaily proměnné — {name} ({addr})",
+    "di_unmapped": "(nenamapováno na disku / neinicializovaná .bss)",
+    "di_val_hdr": "📦 Aktuální obsah",
+    "di_val_hdr_src": "📦 Aktuální obsah — {src}",
+    "dlg_ghidra_prof_title": "⚙ Profily dekompilátoru Ghidra",
+    "dlg_libs_add": "+ Přidat .so…",
+    "dlg_libs_apply": "⚡ Použít a spustit GDB",
+    "dlg_libs_hint": "Vyberte jeden nebo více souborů knihoven (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Zjištěny chybějící knihovny: {libs}",
+    "dlg_libs_remove": "✕ Odebrat",
+    "dlg_libs_title": "📚 Sdílené knihovny (.so) — {name}",
+    "dlg_rename_hdr": "Vyberte položku k přejmenování (nechte prázdné pro obnovení originálu):",
+    "dlg_rename_new": "Nový název:",
+    "dlg_rename_reset": "Obnovit originál",
+    "dlg_rename_title": "Přejmenovat Symbol / Proměnnou / Štítek [N]",
+    "dlg_snap_title": "📸 Snímek a porovnání stavu (Registry / Příznaky / Paměť)",
+    "dlg_struct_new": "Nová struktura",
+    "dlg_struct_title": "🧱 Editor C struktur",
+    "dlg_who_title": "🔎 Kdo přistupuje k: {target}",
+    "err_solution_lbl": "Řešení",
+    "frame_live": "2. Živý náhled ($rip)",
+    "frame_map": "1. Mapa procesu v RAM (GDB | >>> Zelená = RIP | Červená = BP)",
+    "lbl_addr_reg": "Adresa / Reg:",
+    "lbl_filter": "Filtr:",
+    "lbl_func": "Funk:",
+    "mode_dynamic": "⚡ Dynamický GDB",
+    "mode_static": "📘 Statický ELF",
+    "mp_btn_apply": "Použít",
+    "msg_branch_default": "VĚTVENÍ: Klikněte vlevo na instrukci pro náhled PRAVDA / NEPRAVDA.",
+    "msg_next_default": "DALŠÍ AKCE: Otevřete ELF soubor pro načtení mapy z GDB.",
+    "no_binary": "Žádný soubor",
+    "qa_comment": "💬 Komentář [;]",
+    "qa_rename": "🏷 Přejmenovat [N]",
+    "ren_cur_func": "Aktuální funkce: {name} ({addr})",
+    "ren_func": "Funkce: {name} ({addr})",
+    "ren_func_here": "Funkce na této adrese: {name} ({addr})",
+    "ren_global_data": "Globální / Datová adresa: {addr}{sec} ({cur})",
+    "ren_global_rip": "Globální / RIP-rel symbol: {addr}{sec} ({cur})",
+    "ren_jump_label": "Štítek skoku: {name} ({addr})",
+    "ren_label_here": "Štítek na tomto řádku ({addr})",
+    "ren_no_alias": "bez aliasu",
+    "ren_stack_var": "Zásobníková proměnná {tok} v {owner} ({alias})",
+    "ren_target_func": "Cílová funkce: {name} ({addr})",
+    "set_auto_decomp": "Automaticky dekompilovat v Ghidra po načtení",
+    "set_bin_dir": "Složka binárek:",
+    "set_browse": "Procházet...",
+    "set_dark": "Tmavý (Černý)",
+    "set_font": "Velikost písma:",
+    "set_fullscreen": "Spustit na celou obrazovku (F11)",
+    "set_lang": "Jazyk rozhraní:",
+    "set_light": "Světlý (Bílý)",
+    "set_sec_beh": "Analýza a Ghidra",
+    "set_sec_paths": "Uložené cesty",
+    "set_sec_ui": "Vzhled, Motiv a Jazyk",
+    "set_theme": "Barevný režim:",
+    "set_timeout": "Timeout Ghidra (sek):",
+    "set_title": "Nastavení — conf/settings.json",
+    "tab_bp": "Body přerušení",
+    "tab_c_code": "Kód C (Ghidra)",
+    "tab_dump": "Hex výpis",
+    "tab_gdb_console": "Konzole GDB",
+    "tab_patch_mgr": "Správce záplat",
+    "tab_prog_io": "Terminál programu (STDIN/STDOUT)",
+    "tab_regs": "Registry a příznaky CPU",
+    "tab_saves": "Uložené",
+    "tab_stack": "Zásobník ($rsp)",
+    "tab_strings": "Řetězce",
+    "va_flt_all": "Vše",
+    "va_flt_reads": "👁 Čtení / Porovnání",
+    "va_flt_writes": "✏ Zápis / Úprava",
+    "welcome_cta": "📂 Otevřít ELF soubor…",
+    "wp_btn_create": "Vytvořit Watchpoint",
+    "wp_mode_access": "Čtení/Zápis (awatch)",
+    "wp_mode_read": "Čtení (rwatch)",
+    "wp_mode_write": "Zápis (watch)",
+    "wp_title": "Přidat Watchpoint (Hardware / Paměť)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Nenativní architektura CPU"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Poškozený JSON soubor konfigurace/projektu"
+    },
+    "EMPTY_FILE": {
+      "title": "Prázdný soubor (0 bajtů)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Soubor nenalezen"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Proces běží (není pozastaven)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB není nainstalován"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "Relace GDB byla ukončena"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless nenalezen"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Chyba kompilace Java skriptu v Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Vypršel časový limit dekompilace Ghidra"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Nekompatibilní verze GLIBC"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Dosažen limit hardwarových watchpointů (max 4)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Neplatný binární formát nebo poškozené hlavičky"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Vybrána složka místo binárního souboru"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Nenamapovaná nebo nečitelná adresa paměti"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Chybějící sdílená knihovna (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Binárka bez ladicích symbolů (stripped)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Neplatná syntaxe instrukce Assembly"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Záplata je větší než původní instrukce"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Chybí oprávnění ke spuštění (+x)"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine není nakonfigurován"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace zablokováno (Yama / Anti-Debug)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Vzdálené připojení GDB selhalo"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Hledaná hodnota není kompatibilní se zvoleným typem"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Skript spuštěn bez načtené binárky"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Běhová výjimka v Python skriptu"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Chyba syntaxe v Python skriptu"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Nedefinovaná proměnná nebo atribut ve skriptu"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Přerušeno: SIGABRT (poškození zásobníku / haldy)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Aritmetická chyba (SIGFPE — dělení nulou)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Neplatná instrukce (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Pád: Chyba segmentace (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Textový soubor nebo skript (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Dump/Export proveden před dešifrováním OEP"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX není nainstalován"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Hardwarový watchpoint vyžaduje aktivní relaci GDB"
+    }
+  }
+}

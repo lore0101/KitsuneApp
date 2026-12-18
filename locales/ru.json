@@ -1,0 +1,386 @@
+{
+  "_meta": {
+    "code": "ru",
+    "name": "Русский",
+    "order": 10
+  },
+  "strings": {
+    "acc_badge_addr": "🔗 УКАЗАТЕЛЬ",
+    "acc_badge_compare": "⚖ СРАВНЕНИЕ",
+    "acc_badge_modify": "⚡ ИЗМЕНЕНИЕ",
+    "acc_badge_read": "👁 ЧТЕНИЕ",
+    "acc_badge_write": "✏ ЗАПИСЬ",
+    "btn_add_libs": "📚 Библиотеки (.so)…",
+    "btn_back": "← Назад",
+    "btn_cancel": "Отмена [Esc]",
+    "btn_clear": "🧹 Очистить",
+    "btn_commands": "☰ Команды",
+    "btn_continue": "▶ Продолжить [F9]",
+    "btn_decompile": "⚙ Декомпилировать (Ghidra)",
+    "btn_delete": "Удалить",
+    "btn_disable": "Выключить",
+    "btn_enable": "Включить",
+    "btn_find": "Найти",
+    "btn_fullscreen": "⛶ Полный экран [F11]",
+    "btn_funcs_toggle": "☰ Функции",
+    "btn_ghidra_path": "Путь Ghidra...",
+    "btn_ghidra_profiles": "⚙ Профили",
+    "btn_goto": "Перейти",
+    "btn_inspect": "Показать",
+    "btn_nexti": "⤵ Шаг через (ni) [F8]",
+    "btn_open": "📂 Открыть файл",
+    "btn_pause": "⏸ Пауза [F6]",
+    "btn_restart": "↺ Перезапуск Entry",
+    "btn_save": "Сохранить [Enter]",
+    "btn_save_del": "✕ Удалить и восстановить",
+    "btn_save_export": "💾 Экспорт ELF",
+    "btn_save_reset": "↺ Сбросить всё",
+    "btn_save_toggle": "⏯ Вкл / Выкл (ON/OFF)",
+    "btn_send": "Отправить",
+    "btn_settings": "⚙ Настройки",
+    "btn_snap_diff": "🔀 Сравнение",
+    "btn_snapshot": "📸 Снимок",
+    "btn_stepi": "↓ Шаг внутрь (si) [F7]",
+    "btn_stop_wp": "🛑 Стоп WP",
+    "btn_view_cfg": "🕸 Граф CFG",
+    "cfg_btn_fit": "⊡ Вписать",
+    "cfg_edge_false": "ЛОЖЬ",
+    "cfg_edge_true": "ИСТИНА",
+    "chk_follow_rip": "Следить за RIP",
+    "col_addr": "Адрес",
+    "col_func": "Функция",
+    "col_val_hex": "Hex значение",
+    "ctx_add_wp": "👁 Добавить Watchpoint по адресу",
+    "ctx_bp_here": "● Поставить BP здесь",
+    "ctx_bp_next": "⏭ BP на следующую (+1)",
+    "ctx_c_func_rename": "✏ Переименовать функцию (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 Найти XREFs на эту функцию [X]",
+    "ctx_c_sym_rename": "✏ Переименовать символ / переменную (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Добавить Watchpoint на переменную",
+    "ctx_c_sym_xrefs": "🔍 Найти XREFs на этот символ [X]",
+    "ctx_data_details": "📋 Подробности и Содержимое (Что делает / Значение)...",
+    "ctx_data_hex": "🔢 Открыть в Hex-редакторе",
+    "ctx_data_rename": "🏷 Переименовать данные / указатель [N]",
+    "ctx_data_xrefs": "🔍 Найти перекрёстные ссылки (XREFs) [X]",
+    "ctx_dump_edit": "✏ Изменить байты (RAM / Офлайн ELF)",
+    "ctx_dump_highlight": "🎯 Подсветить адрес в коде",
+    "ctx_func_bp": "● Переключить Breakpoint на входе [F2]",
+    "ctx_func_cfg": "🕸 Открыть граф CFG [Пробел]",
+    "ctx_func_dyn": "⚡ Перейти к функции в динамическом виде",
+    "ctx_func_hex": "🔍 Показать в Hex Dump",
+    "ctx_func_rename": "✏ Переименовать функцию [N]",
+    "ctx_go_false": "↓ Перейти на ветку FALSE (+1)",
+    "ctx_go_rip": "🎯 Вернуться к GDB RIP",
+    "ctx_go_true": "↗ Перейти на ветку TRUE / Call",
+    "ctx_imp_bp": "● Переключить Breakpoint на PLT-заглушке [F2]",
+    "ctx_imp_plt": "↗ Перейти к PLT-заглушке в дизассемблере",
+    "ctx_imp_xrefs": "🔍 Найти всех вызывающих (XREFs) [X]",
+    "ctx_open_cfg": "🕸 Открыть граф CFG [Space]",
+    "ctx_reg_edit": "✏ Изменить значение регистра",
+    "ctx_reg_hex": "🔍 Перейти по адресу в Hex Dump",
+    "ctx_reg_wp": "👁 Добавить Watchpoint по адресу",
+    "ctx_run_here": "▶ Выполнить до сюда",
+    "ctx_scan_write": "✏ Изменить значение в RAM",
+    "ctx_str_hex": "🔍 Показать строку в Hex Dump",
+    "ctx_str_rename": "🏷 Переименовать метку строки [N]",
+    "ctx_str_xrefs": "🔍 Найти XREFs на эту строку [X]",
+    "ctx_struct_who": "🔎 Кто обращается к этому полю?",
+    "ctx_struct_wp": "👁 Watchpoint на поле",
+    "ctx_vw_bp": "● Breakpoint на этой инструкции",
+    "ctx_vw_hex": "🔍 Показать цель / флаг в памяти (Hex Dump)",
+    "ctx_vw_inspect": "📋 Инспектировать цель вживую (ASCII / Hex / Указатели)",
+    "ctx_vw_jump": "↗ Перейти к этой инструкции в дизассемблере",
+    "ctx_vw_nop": "⊘ Заменить инструкцию на NOP",
+    "ctx_who_touches": "🔎 Кто обращается к этой переменной",
+    "ctx_wp_add": "👁 Добавить Watchpoint",
+    "di_acc_hdr": "🔎 Инструкции, обращающиеся к переменной (двойной клик = переход к коду)",
+    "di_all_active": "• Полностью активна (чтение, запись и сравнения).",
+    "di_ascii_lbl": "ASCII / Строка",
+    "di_beh_hdr": "🧠 Анализ поведения (Что делает / Что НЕ делает)",
+    "di_btn_close": "Закрыть",
+    "di_btn_hex": "🔢 Hex-редактор",
+    "di_btn_refresh": "🔄 Обновить RAM",
+    "di_btn_rename": "🏷 Переименовать",
+    "di_btn_who": "🔎 Кто обращается (Live)",
+    "di_bytes_read": "Прочитано {n} байт",
+    "di_bytes_until_nul": "{n} байт до \\0",
+    "di_col_addr": "Адрес",
+    "di_col_desc": "Описание",
+    "di_col_func": "Функция",
+    "di_col_insn": "Инструкция",
+    "di_col_note": "Детали / Разрешение",
+    "di_col_type": "Тип",
+    "di_col_val": "Текущее значение",
+    "di_does_addr": "• Адрес передаётся как указатель (`lea`) в {n} местах (напр., аргумент printf/scanf).",
+    "di_does_cmp": "• Используется в {n} СРАВНЕНИЯХ (cmp/test — возможен флаг, счётчик или проверка).",
+    "di_does_fptr": "• Вызывается косвенно как УКАЗАТЕЛЬ НА ФУНКЦИЮ (call/jmp [addr]).",
+    "di_does_funcs": "• Задействованные функции ({n}): {funcs}",
+    "di_does_hdr": "✅ ЧТО ДЕЛАЕТ:",
+    "di_does_not_hdr": "⛔ ЧТО НЕ ДЕЛАЕТ:",
+    "di_does_read": "• ЧИТАЕТСЯ в {n} местах.",
+    "di_does_write": "• ЗАПИСЫВАЕТСЯ/ИЗМЕНЯЕТСЯ в {tot} местах ({w} записей, {m} изменений на месте).",
+    "di_guess_ascii": "🔤 Буфер ASCII-строки (\"{val}\")",
+    "di_guess_got": "📋 Таблица GOT / IAT ({sec} — указатель на внешнюю функцию)",
+    "di_guess_hash": "🔐 Возможный хэш / ключ / шифрованные данные ({n} уникальных байт из 32Б)",
+    "di_guess_node": "🌳 Возможный узел дерева / списка ({n} указателей в {offs} — двойной клик для перехода!)",
+    "di_guess_ptr": "🧱 Структура с указателем в +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Скаляр / Счётчик / Числовой массив",
+    "di_guess_strarr": "🔤 Массив строк (`char *[]`, {n} указателей)",
+    "di_guess_vtable": "⚡ VTable / Таблица функций ({n} указателей кода)",
+    "di_meta_fmt": "Оригинал: {orig}  |  Статич.: {st}  |  Runtime: {rt}  |  Секция: {sec}  |  Размер: {sz}",
+    "di_none_op": "• Операций не обнаружено.",
+    "di_not_cmp": "• НЕ используется напрямую в инструкциях cmp/test.",
+    "di_not_fptr": "• НЕ вызывается напрямую как указатель на функцию.",
+    "di_not_read": "• Прямых чтений в статическом дизассемблере не найдено.",
+    "di_not_refs": "• Прямых статических ссылок в коде не найдено.",
+    "di_not_write": "• НИКОГДА не записывается напрямую в статическом коде (константа, .rodata или через указатель).",
+    "di_ptr_data": "📦 Указывает на данные: {name}",
+    "di_ptr_func": "⚡ Указывает на функцию: {name}",
+    "di_ptr_near": "🔗 Внутренний указатель (та же область RAM/данных — двойной клик для перехода)",
+    "di_ptr_null": "Нулевой адрес (NULL)",
+    "di_ptr_scalar": "Числовое значение / не указатель",
+    "di_ptr_str": "🔤 Указывает на строку: \"{val}\"",
+    "di_src_lbl": "Источник",
+    "di_start_gdb_hint": "Запустите GDB для чтения значения из RAM",
+    "di_struct_hint": "Эвристика 64Б + ссылки",
+    "di_struct_lbl": "🧩 Обнаруженная структура",
+    "di_title": "📋 Детали переменной — {name} ({addr})",
+    "di_unmapped": "(не отображено на диске / неинициализированная .bss)",
+    "di_val_hdr": "📦 Текущее содержимое",
+    "di_val_hdr_src": "📦 Текущее содержимое — {src}",
+    "dlg_edit_reg_title": "Изменить регистр",
+    "dlg_ghidra_prof_title": "⚙ Профили декомпилятора Ghidra",
+    "dlg_libs_add": "+ Добавить .so…",
+    "dlg_libs_apply": "⚡ Применить и запустить GDB",
+    "dlg_libs_hint": "Выберите один или несколько файлов библиотек (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Обнаружены отсутствующие библиотеки: {libs}",
+    "dlg_libs_remove": "✕ Удалить",
+    "dlg_libs_title": "📚 Разделяемые библиотеки (.so) — {name}",
+    "dlg_ren_data_title": "Переименовать данные [N]",
+    "dlg_ren_func_title": "Переименовать функцию [N]",
+    "dlg_rename_hdr": "Выберите элемент для переименования (оставьте пустым для сброса):",
+    "dlg_rename_new": "Новое имя:",
+    "dlg_rename_reset": "Восстановить оригинал",
+    "dlg_rename_title": "Переименовать Символ / Переменную / Метку [N]",
+    "dlg_snap_title": "📸 Снимок и сравнение состояния (Регистры / Флаги / Память)",
+    "dlg_struct_new": "Новая структура",
+    "dlg_struct_title": "🧱 Редактор C-структур",
+    "dlg_who_title": "🔎 Кто обращается к: {target}",
+    "err_detail_lbl": "Подробности",
+    "err_solution_lbl": "Решение",
+    "frame_live": "2. Живой вид ($rip — Компактный)",
+    "frame_map": "1. Карта процесса в RAM (GDB | >>> Зелёный = RIP | Красный = BP | ПКМ = Меню)",
+    "gdb_inactive": "○ GDB Неактивен",
+    "gef_btn_create": "🧬 Создать",
+    "gef_btn_decode": "🔓 Декодировать",
+    "hex_src_offline": "📘 Офлайн ELF",
+    "lbl_addr_reg": "Адрес / Рег:",
+    "lbl_args": "Аргум:",
+    "lbl_filter": "Фильтр:",
+    "lbl_func": "Функц:",
+    "lbl_funcs_hdr": "ФУНКЦИИ",
+    "mode_dynamic": "⚡ Динамика GDB",
+    "mode_static": "📘 Статика ELF",
+    "mp_btn_apply": "Применить",
+    "mp_title": "Редактировать байты памяти",
+    "msg_branch_default": "ВЕТВЛЕНИЕ: Нажмите на инструкцию слева для просмотра переходов.",
+    "msg_next_default": "СЛЕДУЮЩЕЕ ДЕЙСТВИЕ: Откройте ELF-файл для загрузки карты из GDB.",
+    "ng_btn_net_bp": "🎯 Брейк сети (connect/send/recv)",
+    "ng_btn_refresh": "🔄 Анализ",
+    "ng_col_callers": "Вызывающие функции",
+    "ng_col_cat": "Операция",
+    "ng_col_det": "Детали",
+    "ng_col_ops": "Операции",
+    "ng_col_var": "Переменная / Данные",
+    "ng_lbl_filter": "Фильтр:",
+    "no_binary": "Файл не открыт",
+    "py_btn_clear": "🧹 Очистить",
+    "py_btn_load": "Загрузить",
+    "py_btn_run": "▶ Выполнить (Ctrl+Enter)",
+    "qa_comment": "💬 Комментарий [;]",
+    "qa_rename": "🏷 Переименовать [N]",
+    "ren_cur_func": "Текущая функция: {name} ({addr})",
+    "ren_func": "Функция: {name} ({addr})",
+    "ren_func_here": "Функция по этому адресу: {name} ({addr})",
+    "ren_global_data": "Глобальный адрес / данные: {addr}{sec} ({cur})",
+    "ren_global_rip": "Глобальный / RIP-rel символ: {addr}{sec} ({cur})",
+    "ren_jump_label": "Метка перехода: {name} ({addr})",
+    "ren_label_here": "Метка на этой строке ({addr})",
+    "ren_no_alias": "нет псевдонима",
+    "ren_stack_var": "Стековая переменная {tok} в {owner} ({alias})",
+    "ren_target_func": "Целевая функция: {name} ({addr})",
+    "sc_btn_first": "🔍 Первый скан",
+    "sc_btn_next": "⚡ Отсев",
+    "sc_btn_unk": "❓ Неизвестно",
+    "sc_btn_who": "🔎 Кто обращается?",
+    "sc_btn_write": "✏ Изменить RAM",
+    "sc_chk_all_ram": "Вся RAM (RO+RW)",
+    "sc_lbl_val": "Значение:",
+    "set_auto_decomp": "Автоматическая декомпиляция Ghidra при открытии",
+    "set_bin_dir": "Папка бинарников:",
+    "set_browse": "Обзор...",
+    "set_dark": "Тёмная (Чёрная)",
+    "set_font": "Размер шрифта:",
+    "set_fullscreen": "Запуск в полном экране (F11)",
+    "set_lang": "Язык интерфейса:",
+    "set_light": "Светлая (Белая)",
+    "set_sec_beh": "Анализ и Ghidra",
+    "set_sec_paths": "Сохранённые пути",
+    "set_sec_ui": "Внешний вид, тема и язык",
+    "set_theme": "Цветовая тема:",
+    "set_timeout": "Таймаут Ghidra (сек):",
+    "set_title": "Настройки — conf/settings.json",
+    "splash_hint": "Нажмите Enter, Esc или кликните для входа",
+    "subtab_globals_used": "📦 Глобальные Переменные",
+    "subtab_network": "🌐 Сетевая Активность",
+    "tab_bp": "Точки останова",
+    "tab_c_code": "Код C (Ghidra)",
+    "tab_dump": "Hex-дамп",
+    "tab_gdb_console": "Консоль GDB",
+    "tab_mem_scan": "Сканер RAM",
+    "tab_net_globals": "Сеть и Глобальные",
+    "tab_patch_mgr": "Менеджер патчей",
+    "tab_prog_io": "Терминал программы (STDIN/STDOUT)",
+    "tab_py_console": "Консоль Python",
+    "tab_regs": "Регистры и флаги CPU",
+    "tab_saves": "Сохранения",
+    "tab_stack": "Стек ($rsp)",
+    "tab_strings": "Строки",
+    "tab_structs": "Структуры",
+    "tab_unpacker": "Распаковщик",
+    "tab_var_watch": "Доступ Var",
+    "unp_btn_analyze": "🔎 Анализ пакера",
+    "unp_btn_dump": "💾 Дамп RAM",
+    "unp_btn_rebuild": "🧩 Экспорт Unpacked",
+    "unp_btn_upx": "🔓 Распаковать UPX",
+    "va_btn_clear": "🧹 Очистить",
+    "va_btn_close": "Закрыть [Esc]",
+    "va_btn_stop": "⏹ Стоп",
+    "va_col_action": "Действие",
+    "va_flt_addr": "🔗 Указатель (LEA)",
+    "va_flt_all": "Все",
+    "va_flt_reads": "👁 Чтение / Сравнение",
+    "va_flt_writes": "✏ Запись / Изменение",
+    "va_lbl_filter": "Фильтр:",
+    "va_tab_live": "⚡ Live-монитор (Watchpoint)",
+    "va_tab_static": "📘 Статические обращения ({n})",
+    "va_var_lbl": "🔎 Переменная: {target}",
+    "welcome_cta": "📂 Открыть ELF-файл…",
+    "wp_btn_create": "Создать Watchpoint",
+    "wp_lbl_size": "Размер:",
+    "wp_mode_access": "Чтение/Запись (awatch)",
+    "wp_mode_read": "Чтение (rwatch)",
+    "wp_mode_write": "Запись (watch)",
+    "wp_title": "Добавить Watchpoint (Аппаратный / Память)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Неродная архитектура ЦП"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Повреждённый JSON-файл настроек/проекта"
+    },
+    "EMPTY_FILE": {
+      "title": "Пустой файл (0 байт)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Файл не найден"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Процесс выполняется (не на паузе)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB не установлен"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "Сессия GDB завершена"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless не найден"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Ошибка компиляции Java-скрипта в Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Превышен таймаут декомпиляции Ghidra"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Несовместимая версия GLIBC"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Достигнут лимит аппаратных watchpoint (макс. 4 на x86-64)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Неверный формат бинарника или повреждённые заголовки"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Выбрана папка вместо бинарного файла"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Неотображённый или нечитаемый адрес памяти"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Отсутствует разделяемая библиотека (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Бинарник без отладочных символов (stripped)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Неверный синтаксис ассемблерной инструкции"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Патч длиннее исходной инструкции"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Нет прав на выполнение (+x)"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine не настроен"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace заблокирован (Yama / антиотладка)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Ошибка удалённого подключения GDB"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Искомое значение несовместимо с выбранным типом"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Скрипт запущен без загруженного бинарника"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Ошибка выполнения в Python-скрипте"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Синтаксическая ошибка в Python-скрипте"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Неопределённая переменная или атрибут в скрипте"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Аварийное завершение: SIGABRT (стек / куча / assert)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Арифметическая ошибка (SIGFPE — деление на ноль)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Недопустимая инструкция (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Сбой: ошибка сегментации (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Текстовый файл или скрипт (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Дамп/экспорт выполнен до расшифровки OEP"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX не установлен"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Аппаратный watchpoint требует активной сессии GDB"
+    }
+  }
+}

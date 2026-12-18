@@ -1,0 +1,309 @@
+{
+  "_meta": {
+    "code": "nl",
+    "name": "Nederlands",
+    "order": 13
+  },
+  "strings": {
+    "acc_badge_compare": "⚖ VERGELIJKT",
+    "acc_badge_modify": "⚡ WIJZIGT",
+    "acc_badge_read": "👁 LEEST",
+    "acc_badge_write": "✏ SCHRIJFT",
+    "btn_back": "← Terug",
+    "btn_cancel": "Annuleren [Esc]",
+    "btn_commands": "☰ Commando's",
+    "btn_continue": "▶ Doorgaan [F9]",
+    "btn_decompile": "⚙ Decompileer (Ghidra)",
+    "btn_delete": "Verwijder",
+    "btn_disable": "Uit",
+    "btn_enable": "Aan",
+    "btn_find": "Zoek",
+    "btn_fullscreen": "⛶ Volledig scherm [F11]",
+    "btn_funcs_toggle": "☰ Functies",
+    "btn_ghidra_path": "Ghidra Pad...",
+    "btn_goto": "Ga naar",
+    "btn_inspect": "Inspecteer",
+    "btn_nexti": "⤵ Stap over (ni) [F8]",
+    "btn_open": "📂 Open Binair",
+    "btn_restart": "↺ Herstart Entry",
+    "btn_save": "Opslaan [Enter]",
+    "btn_save_del": "✕ Verwijder & Herstel",
+    "btn_save_reset": "↺ Alles Resetten",
+    "btn_send": "Verzend",
+    "btn_settings": "⚙ Instellingen",
+    "btn_stepi": "↓ Stap in (si) [F7]",
+    "chk_follow_rip": "Volg RIP",
+    "col_addr": "Adres",
+    "col_func": "Functie",
+    "ctx_bp_here": "● Breekpunt hier",
+    "ctx_bp_next": "⏭ Breekpunt op Volgende (+1)",
+    "ctx_c_func_rename": "✏ Functie hernoemen (Ghidra + GDB) [N]",
+    "ctx_c_func_xrefs": "🔍 XREFs naar deze functie [X]",
+    "ctx_c_sym_rename": "✏ Symbool / variabele hernoemen (C + GDB) [N]",
+    "ctx_c_sym_wp": "👁 Watchpoint op variabele toevoegen",
+    "ctx_c_sym_xrefs": "🔍 XREFs naar dit symbool [X]",
+    "ctx_data_details": "📋 Volledige details & inhoud (Wat het doet / Waarde)...",
+    "ctx_data_hex": "🔢 Openen in Hex-editor",
+    "ctx_data_rename": "🏷 Data / Pointer hernoemen [N]",
+    "ctx_data_xrefs": "🔍 XREFs zoeken [X]",
+    "ctx_dump_edit": "✏ Bytes bewerken (RAM / Offline ELF)",
+    "ctx_dump_highlight": "🎯 Adres markeren in code",
+    "ctx_func_bp": "● Breakpoint bij ingang schakelen [F2]",
+    "ctx_func_cfg": "🕸 CFG-grafiek openen [Spatie]",
+    "ctx_func_dyn": "⚡ Naar functie in Dynamische Weergave",
+    "ctx_func_hex": "🔍 Tonen in Hex Dump",
+    "ctx_func_rename": "✏ Functie hernoemen [N]",
+    "ctx_go_false": "↓ Ga naar ONWAAR-tak (+1)",
+    "ctx_go_rip": "🎯 Terug naar GDB RIP",
+    "ctx_go_true": "↗ Ga naar WAAR-tak / Call",
+    "ctx_imp_bp": "● Breakpoint op PLT-stub schakelen [F2]",
+    "ctx_imp_plt": "↗ Spring naar PLT-stub in disassembly",
+    "ctx_imp_xrefs": "🔍 Alle aanroepers vinden (XREFs) [X]",
+    "ctx_reg_edit": "✏ Registerwaarde bewerken",
+    "ctx_reg_hex": "🔍 Adres volgen in Hex Dump",
+    "ctx_reg_wp": "👁 Watchpoint toevoegen op adres",
+    "ctx_run_here": "▶ Uitvoeren tot hier",
+    "ctx_scan_write": "✏ Waarde in RAM wijzigen",
+    "ctx_str_hex": "🔍 String tonen in Hex Dump",
+    "ctx_str_rename": "🏷 Stringlabel hernoemen [N]",
+    "ctx_str_xrefs": "🔍 XREFs naar deze string [X]",
+    "ctx_struct_who": "🔎 Wie benadert dit veld?",
+    "ctx_struct_wp": "👁 Watchpoint op veld",
+    "ctx_vw_bp": "● Breakpoint op deze instructie",
+    "ctx_vw_hex": "🔍 Doel / Flag in geheugen bekijken (Hex Dump)",
+    "ctx_vw_inspect": "📋 Live doel inspecteren (ASCII / Hex / Pointers)",
+    "ctx_vw_jump": "↗ Ga naar deze instructie in Disassembly",
+    "ctx_vw_nop": "⊘ Instructie vervangen door NOP",
+    "ctx_wp_add": "👁 Watchpoint toevoegen",
+    "di_acc_hdr": "🔎 Instructies die deze variabele benaderen (dubbelklik = naar code)",
+    "di_all_active": "• Volledig actief (gelezen, geschreven en vergeleken).",
+    "di_beh_hdr": "🧠 Gedragsanalyse (Wat het doet / NIET doet)",
+    "di_btn_close": "Sluiten",
+    "di_btn_hex": "🔢 Hex-editor",
+    "di_btn_refresh": "🔄 RAM vernieuwen",
+    "di_btn_rename": "🏷 Hernoemen",
+    "di_btn_who": "🔎 Wie benadert (Live)",
+    "di_bytes_read": "{n} bytes gelezen",
+    "di_bytes_until_nul": "{n} bytes tot \\0",
+    "di_col_addr": "Adres",
+    "di_col_desc": "Beschrijving",
+    "di_col_func": "Functie",
+    "di_col_insn": "Instructie",
+    "di_col_note": "Detail / Oplossing",
+    "di_col_val": "Huidige Waarde",
+    "di_does_addr": "• Adres doorgegeven als pointer (`lea`) op {n} plaatsen.",
+    "di_does_cmp": "• Gebruikt in {n} VERGELIJKINGEN (cmp/test).",
+    "di_does_fptr": "• Indirect aangeroepen als FUNCTIEPOINTER (call/jmp [addr]).",
+    "di_does_funcs": "• Betrokken functies ({n}): {funcs}",
+    "di_does_hdr": "✅ WAT HET DOET:",
+    "di_does_not_hdr": "⛔ WAT HET NIET DOET:",
+    "di_does_read": "• GELEZEN op {n} plaatsen.",
+    "di_does_write": "• GESCHREVEN/GEWIJZIGD op {tot} plaatsen ({w} schrijfacties, {m} in-place).",
+    "di_guess_ascii": "🔤 ASCII Stringbuffer (\"{val}\")",
+    "di_guess_got": "📋 GOT / IAT-tabel ({sec} — externe functiepointer)",
+    "di_guess_hash": "🔐 Mogelijke Hash / Sleutel / Versleutelde data ({n} unieke bytes)",
+    "di_guess_node": "🌳 Mogelijke Boom- / Lijstknoop ({n} pointers op {offs})",
+    "di_guess_ptr": "🧱 Struct met Pointer op +0x{off:02x} ({note})",
+    "di_guess_scalar": "🔢 Scalair / Teller / Numerieke array",
+    "di_guess_strarr": "🔤 String-array (`char *[]`, {n} pointers)",
+    "di_guess_vtable": "⚡ VTable / Functietabel ({n} codepointers)",
+    "di_meta_fmt": "Origineel: {orig}  |  Statisch: {st}  |  Runtime: {rt}  |  Sectie: {sec}  |  Grootte: {sz}",
+    "di_none_op": "• Geen bewerkingen gedetecteerd.",
+    "di_not_cmp": "• NIET direct gebruikt in cmp/test-instructies.",
+    "di_not_fptr": "• NIET direct aangeroepen als functiepointer.",
+    "di_not_read": "• GEEN directe leesacties gedetecteerd in statische disassembly.",
+    "di_not_refs": "• Geen directe statische codereferenties gevonden.",
+    "di_not_write": "• NOOIT direct geschreven door statische code.",
+    "di_ptr_data": "📦 Wijst naar data: {name}",
+    "di_ptr_func": "⚡ Wijst naar functie: {name}",
+    "di_ptr_near": "🔗 Interne pointer (zelfde RAM-gebied — dubbelklik om te volgen)",
+    "di_ptr_null": "Null-adres (NULL)",
+    "di_ptr_scalar": "Numerieke waarde / geen pointer",
+    "di_ptr_str": "🔤 Wijst naar string: \"{val}\"",
+    "di_src_lbl": "Bron",
+    "di_start_gdb_hint": "Start GDB om live waarde uit RAM te lezen",
+    "di_struct_hint": "64B + referentie-heuristiek",
+    "di_struct_lbl": "🧩 Gedetecteerde Structuur",
+    "di_title": "📋 Variabeledetails — {name} ({addr})",
+    "di_unmapped": "(niet gemapt op schijf / niet-geïnitialiseerde .bss)",
+    "di_val_hdr": "📦 Huidige Inhoud",
+    "di_val_hdr_src": "📦 Huidige Inhoud — {src}",
+    "dlg_ghidra_prof_title": "⚙ Ghidra Decompiler-profielen",
+    "dlg_libs_add": "+ .so toevoegen…",
+    "dlg_libs_apply": "⚡ Toepassen & GDB starten",
+    "dlg_libs_hint": "Selecteer een of meer bibliotheekbestanden (.so / .so.*):",
+    "dlg_libs_missing": "⚠ Ontbrekende bibliotheken gedetecteerd: {libs}",
+    "dlg_libs_remove": "✕ Verwijderen",
+    "dlg_libs_title": "📚 Gedeelde bibliotheken (.so) — {name}",
+    "dlg_rename_hdr": "Selecteer het te hernoemen item (laat leeg om origineel te herstellen):",
+    "dlg_rename_new": "Nieuwe naam:",
+    "dlg_rename_reset": "Origineel herstellen",
+    "dlg_rename_title": "Symbool / Variabele / Label hernoemen [N]",
+    "dlg_snap_title": "📸 Status Snapshot & Diff (Registers / Flags / Geheugen)",
+    "dlg_struct_new": "Nieuwe Struct",
+    "dlg_struct_title": "🧱 C Struct-editor",
+    "dlg_who_title": "🔎 Wie benadert: {target}",
+    "err_solution_lbl": "Oplossing",
+    "frame_live": "2. Live Weergave ($rip — Compact)",
+    "frame_map": "1. Live RAM Proceskaart (GDB | >>> Groen = RIP | Rood = BP | Rechtsklik = Menu)",
+    "lbl_addr_reg": "Adres / Reg:",
+    "mode_dynamic": "⚡ Dynamisch GDB",
+    "mode_static": "📘 Statisch ELF",
+    "mp_btn_apply": "Toepassen",
+    "msg_branch_default": "VERTAKKING: Klik links op een instructie voor WAAR/ONWAAR.",
+    "msg_next_default": "VOLGENDE ACTIE: Open een ELF-bestand om de GDB RAM-kaart te laden.",
+    "no_binary": "Geen bestand geladen",
+    "qa_comment": "💬 Opmerking [;]",
+    "qa_rename": "🏷 Hernoemen [N]",
+    "ren_cur_func": "Huidige functie: {name} ({addr})",
+    "ren_func": "Functie: {name} ({addr})",
+    "ren_func_here": "Functie op dit adres: {name} ({addr})",
+    "ren_global_data": "Globaal / Data-adres: {addr}{sec} ({cur})",
+    "ren_global_rip": "Globaal / RIP-rel symbool: {addr}{sec} ({cur})",
+    "ren_jump_label": "Spronglabel: {name} ({addr})",
+    "ren_label_here": "Label op deze regel ({addr})",
+    "ren_no_alias": "geen alias",
+    "ren_stack_var": "Stackvariabele {tok} in {owner} ({alias})",
+    "ren_target_func": "Doelfunctie: {name} ({addr})",
+    "set_auto_decomp": "Automatisch decompileren met Ghidra bij openen",
+    "set_bin_dir": "Map voor binaire bestanden:",
+    "set_browse": "Bladeren...",
+    "set_dark": "Donker (Zwart)",
+    "set_font": "Lettergrootte:",
+    "set_fullscreen": "Start in volledig scherm (F11)",
+    "set_lang": "Taal:",
+    "set_light": "Licht (Wit)",
+    "set_sec_beh": "Analyse & Ghidra",
+    "set_sec_paths": "Opgeslagen paden",
+    "set_sec_ui": "Uiterlijk, Thema & Taal",
+    "set_theme": "Kleurmodus:",
+    "set_timeout": "Ghidra Timeout (sec):",
+    "set_title": "Instellingen — conf/settings.json",
+    "tab_bp": "Breekpunten",
+    "tab_c_code": "C-Code (Ghidra)",
+    "tab_gdb_console": "GDB Console",
+    "tab_patch_mgr": "Patchbeheer",
+    "tab_prog_io": "Programmaterminal (STDIN/STDOUT)",
+    "tab_regs": "CPU Registers & Vlaggen",
+    "tab_saves": "Opgeslagen",
+    "va_flt_all": "Alle",
+    "va_flt_reads": "👁 Lezen / Vergelijken",
+    "va_flt_writes": "✏ Schrijven / Wijzigen",
+    "welcome_cta": "📂 ELF-bestand openen…",
+    "wp_btn_create": "Watchpoint maken",
+    "wp_mode_access": "Lezen/Schrijven (awatch)",
+    "wp_mode_read": "Lezen (rwatch)",
+    "wp_mode_write": "Schrijven (watch)",
+    "wp_title": "Watchpoint toevoegen (Hardware / Geheugen)"
+  },
+  "errors": {
+    "ARCH_MISMATCH": {
+      "title": "Niet-native CPU-architectuur"
+    },
+    "CONFIG_CORRUPT_JSON": {
+      "title": "Beschadigd JSON-configuratie-/projectbestand"
+    },
+    "EMPTY_FILE": {
+      "title": "Leeg bestand (0 bytes)"
+    },
+    "FILE_NOT_FOUND": {
+      "title": "Bestand niet gevonden"
+    },
+    "GDB_INFERIOR_BUSY": {
+      "title": "Proces draait (niet gepauzeerd)"
+    },
+    "GDB_NOT_FOUND": {
+      "title": "GDB niet geïnstalleerd"
+    },
+    "GDB_SESSION_CLOSED": {
+      "title": "GDB-sessie beëindigd"
+    },
+    "GHIDRA_NOT_FOUND": {
+      "title": "Ghidra analyzeHeadless niet gevonden"
+    },
+    "GHIDRA_SCRIPT_COMPILE_ERR": {
+      "title": "Java-compilatiefout in Ghidra Headless"
+    },
+    "GHIDRA_TIMEOUT": {
+      "title": "Ghidra-decompileertijd overschreden"
+    },
+    "GLIBC_VERSION_MISMATCH": {
+      "title": "Incompatibele GLIBC-versie"
+    },
+    "HW_WATCHPOINT_LIMIT": {
+      "title": "Limiet hardware watchpoints bereikt (max 4 op x86-64)"
+    },
+    "INVALID_BINARY_FORMAT": {
+      "title": "Ongeldig binair formaat of beschadigde headers"
+    },
+    "IS_A_DIRECTORY": {
+      "title": "Map geselecteerd in plaats van binair bestand"
+    },
+    "MEM_ACCESS_DENIED": {
+      "title": "Niet-gemapt of onleesbaar geheugenadres"
+    },
+    "MISSING_SHARED_LIB": {
+      "title": "Ontbrekende gedeelde bibliotheek (.so / .dll)"
+    },
+    "NO_DEBUG_SYMBOLS": {
+      "title": "Gestripte binary (geen debugsymbolen)"
+    },
+    "PATCH_ASM_SYNTAX": {
+      "title": "Ongeldige Assembly-syntaxis"
+    },
+    "PATCH_SIZE_OVERFLOW": {
+      "title": "Patch groter dan originele instructie"
+    },
+    "PERMISSION_DENIED": {
+      "title": "Uitvoerrechten (+x) ontbreken"
+    },
+    "PROTON_NOT_FOUND": {
+      "title": "Proton / Wine niet geconfigureerd"
+    },
+    "PTRACE_DENIED": {
+      "title": "ptrace geblokkeerd (Yama / Anti-Debug)"
+    },
+    "REMOTE_CONNECTION_FAILED": {
+      "title": "Externe GDB-verbinding mislukt"
+    },
+    "SCAN_INVALID_VALUE": {
+      "title": "Zoekwaarde niet compatibel met gekozen type"
+    },
+    "SCRIPT_NO_BINARY_LOADED": {
+      "title": "Script uitgevoerd zonder geladen binary"
+    },
+    "SCRIPT_RUNTIME_ERROR": {
+      "title": "Runtime-fout in Python-script"
+    },
+    "SCRIPT_SYNTAX_ERROR": {
+      "title": "Syntaxfout in Python-script"
+    },
+    "SCRIPT_UNKNOWN_SYMBOL": {
+      "title": "Ongedefinieerde variabele of attribuut in script"
+    },
+    "SIGNAL_SIGABRT": {
+      "title": "Afgebroken: SIGABRT (Stack Smashing / Heap / assert)"
+    },
+    "SIGNAL_SIGFPE": {
+      "title": "Rekenfout (SIGFPE — deling door nul)"
+    },
+    "SIGNAL_SIGILL": {
+      "title": "Ongeldige instructie (SIGILL)"
+    },
+    "SIGNAL_SIGSEGV": {
+      "title": "Crash: Segmentatiefout (SIGSEGV)"
+    },
+    "TEXT_OR_SCRIPT_FILE": {
+      "title": "Tekstbestand of script (#!)"
+    },
+    "UNPACK_BEFORE_DECRYPT": {
+      "title": "Dump/Export uitgevoerd vóór OEP-decryptie"
+    },
+    "UPX_NOT_FOUND": {
+      "title": "UPX niet geïnstalleerd"
+    },
+    "WATCHPOINT_NEEDS_GDB": {
+      "title": "Hardware watchpoint vereist actieve GDB-sessie"
+    }
+  }
+}

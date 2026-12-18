@@ -1,3 +1,15 @@
-from .decompiler import GHIDRA_EXPORT_SCRIPT, GhidraDecompiler
+from .decompiler import (
+    DEFAULT_GHIDRA_PROFILES,
+    GHIDRA_EXPORT_SCRIPT,
+    GhidraDecompiler,
+    GhidraProfile,
+    GhidraProfileManager,
+)
 
-__all__ = ["GhidraDecompiler", "GHIDRA_EXPORT_SCRIPT"]
+__all__ = [
+    "DEFAULT_GHIDRA_PROFILES",
+    "GHIDRA_EXPORT_SCRIPT",
+    "GhidraDecompiler",
+    "GhidraProfile",
+    "GhidraProfileManager",
+]
