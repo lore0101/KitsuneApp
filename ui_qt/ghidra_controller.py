@@ -170,46 +170,126 @@ class GhidraControllerMixin:
         pick = main_item or first_item
         if pick is not None:
             self.c_func_tree.setCurrentItem(pick)
-            self._on_c_func_selected(pick, 0)
-        if self.studio_subview == "cfg":
-            self._refresh_cfg_for_current()
+            self._render_active_c_function(pick.text(0))
+        self._refresh_cfg_for_current(force=True)
         self.lbl_status.setText(f"Ghidra OK: {len(self.c_functions)} functions")
+
+    def _find_ghidra_func_for_static(self, fn) -> tuple[Optional[str], Optional[Dict[str, Any]]]:
+        """Trova la funzione Ghidra corrispondente a `fn` per nome originale o per indirizzo `rel_start_int`."""
+        if not fn or not self.c_functions:
+            return None, None
+        if fn.orig_name in self.c_functions:
+            return fn.orig_name, self.c_functions[fn.orig_name]
+        for gname, gdata in self.c_functions.items():
+            rs = gdata.get("rel_start_int")
+            if rs is None and gdata.get("rel_start"):
+                try:
+                    rs = int(str(gdata["rel_start"]), 16)
+                except ValueError:
+                    rs = None
+            if rs is not None and int(rs) == int(fn.start_addr):
+                return gname, gdata
+        return None, None
 
     def _render_active_c_function(self, fn_name: str, highlight_line: Optional[int] = None) -> None:
         fdata = self.c_functions.get(fn_name)
         if not fdata:
             return
         self._active_c_func_name = fn_name
-        raw_lines = [ln.get("t", "") for ln in fdata.get("lines", [])]
-        code = "\n".join(raw_lines) if raw_lines else str(fdata.get("code", ""))
-        # Applica eventuali rinomine di variabili locali/simboli per questa funzione
-        for orig_tok, new_nm in self._c_var_renames.get(fn_name, {}).items():
-            code = re.sub(rf"\b{re.escape(orig_tok)}\b", new_nm, code)
+        raw_objs = fdata.get("lines", [])
+
+        def _transform_line(txt: str) -> str:
+            out = self.project_db.apply_to_c_code(txt) if self.project_db is not None else txt
+            for orig_tok, new_nm in self._c_var_renames.get(fn_name, {}).items():
+                if orig_tok and new_nm and orig_tok != new_nm:
+                    out = re.sub(rf"\b{re.escape(orig_tok)}\b", new_nm, out)
+            return out
+
+        # Costruisce la mappatura ESATTA blocco-editor <-> riga-Ghidra (1-based), immune a qualsiasi `\n` interno!
+        block_lines: List[str] = []
+        block_to_gh: List[int] = []
+        gh_to_blocks: Dict[int, List[int]] = {}
+        if raw_objs:
+            for g_idx, ln in enumerate(raw_objs, start=1):
+                rendered = _transform_line(str(ln.get("t", "")).replace("\r\n", "\n").replace("\r", "\n"))
+                sub_lines = rendered.split("\n")
+                for sub in sub_lines:
+                    b_idx = len(block_lines)
+                    block_lines.append(sub)
+                    block_to_gh.append(g_idx)
+                    gh_to_blocks.setdefault(g_idx, []).append(b_idx)
+            code = "\n".join(block_lines)
+        else:
+            code = _transform_line(str(fdata.get("code", "")))
+            for idx_b in range(code.count("\n") + 1):
+                block_to_gh.append(idx_b + 1)
+                gh_to_blocks[idx_b + 1] = [idx_b]
+
+        self._c_block_to_ghidra_line = block_to_gh
+        self._ghidra_line_to_c_blocks = gh_to_blocks
+
         self._syncing_c_disasm = True
         try:
             self.c_editor.setPlainText(code)
             if highlight_line is not None and highlight_line >= 1:
-                self._highlight_c_line(highlight_line)
+                self._highlight_c_line(highlight_line, move_cursor=True)
         finally:
             self._syncing_c_disasm = False
 
-    def _highlight_c_line(self, line_1based: int) -> None:
+    def _ghidra_line_for_block(self, block_0based: int) -> int:
+        bmap = getattr(self, "_c_block_to_ghidra_line", None)
+        if bmap and 0 <= block_0based < len(bmap):
+            return bmap[block_0based]
+        return block_0based + 1
+
+    def _highlight_c_line(self, line_1based: int, move_cursor: bool = True) -> None:
         doc = self.c_editor.document()
-        blk = doc.findBlockByLineNumber(max(0, line_1based - 1))
-        if not blk.isValid():
+        gmap = getattr(self, "_ghidra_line_to_c_blocks", None)
+        target_blocks = gmap.get(line_1based) if gmap else None
+        if not target_blocks:
+            target_blocks = [max(0, line_1based - 1)]
+        first_blk = doc.findBlockByNumber(target_blocks[0])
+        if not first_blk.isValid():
             return
-        cur = QTextCursor(blk)
-        self.c_editor.setTextCursor(cur)
-        self.c_editor.centerCursor()
+        if move_cursor:
+            cur = QTextCursor(first_blk)
+            self.c_editor.setTextCursor(cur)
+            self.c_editor.centerCursor()
         p = get_palette(self.theme_name)
-        sel = QTextEdit.ExtraSelection()
-        sel.format.setBackground(QColor(p["sel_bg"]))
-        sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
-        sel.cursor = cur
-        self.c_editor.setExtraSelections([sel])
+        sels: List[QTextEdit.ExtraSelection] = []
+        for b_num in target_blocks:
+            blk = doc.findBlockByNumber(b_num)
+            if not blk.isValid():
+                continue
+            sel = QTextEdit.ExtraSelection()
+            sel.format.setBackground(QColor(p["sel_bg"]))
+            sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+            sel.cursor = QTextCursor(blk)
+            sels.append(sel)
+        self.c_editor.setExtraSelections(sels)
 
     def _on_c_func_selected(self, item: QTreeWidgetItem, _col: int) -> None:
-        self._render_active_c_function(item.text(0))
+        fn_name = item.text(0)
+        self._render_active_c_function(fn_name)
+        fdata = self.c_functions.get(fn_name) or {}
+        fn_addr: Optional[int] = None
+        if fdata.get("rel_start_int") is not None:
+            fn_addr = int(fdata["rel_start_int"])
+        elif fdata.get("rel_start"):
+            try:
+                fn_addr = int(str(fdata["rel_start"]), 16)
+            except ValueError:
+                fn_addr = None
+        if fn_addr is None and self.static_prog is not None:
+            fn_addr = self.static_prog.func_addr_by_orig_name.get(fn_name)
+        if fn_addr is not None:
+            self._syncing_c_disasm = True
+            try:
+                self.disasm_view.jump_to_address(fn_addr, push_history=False)
+            finally:
+                self._syncing_c_disasm = False
+            self._refresh_cfg_for_addr(fn_addr, force=True)
+            self.cfg_view.select_address(fn_addr, center=(self.studio_subview == "cfg"))
 
     def _update_branch_info_bar(self, row: Dict[str, Any]) -> None:
         """Aggiorna la barra di flusso salti (VERO / FALSO / JMP / CALL + predizione live EFLAGS)."""
@@ -290,60 +370,128 @@ class GhidraControllerMixin:
                 f"▸ <b>{addr_hex}</b> <code>{code}</code> &nbsp;│&nbsp; next → {nxt_s}"
             )
 
+    def _sync_ghidra_to_addr(self, st_int: int) -> None:
+        """Sincronizza il pannello Ghidra C (funzione + riga esatta) su `st_int` (usato sia dal testuale sia dal dinamico/CFG)."""
+        if not self.c_functions or not self.static_prog:
+            return
+        fn = self.static_prog.find_function_containing(st_int) or self.static_prog.functions_by_addr.get(st_int)
+        if not fn:
+            return
+        gname, fdata = self._find_ghidra_func_for_static(fn)
+        if not gname or not fdata:
+            return
+        c_line = GhidraMixin.find_c_line_for_addr(fdata, st_int, static_prog=self.static_prog)
+        if self._active_c_func_name != gname:
+            for i in range(self.c_func_tree.topLevelItemCount()):
+                it = self.c_func_tree.topLevelItem(i)
+                if it.text(0) == gname:
+                    self.c_func_tree.blockSignals(True)
+                    try:
+                        self.c_func_tree.setCurrentItem(it)
+                    finally:
+                        self.c_func_tree.blockSignals(False)
+                    break
+            self._render_active_c_function(gname, highlight_line=c_line)
+        elif c_line is not None:
+            self._syncing_c_disasm = True
+            try:
+                self._highlight_c_line(c_line, move_cursor=True)
+            finally:
+                self._syncing_c_disasm = False
+
     def _on_disasm_row_selected(self, row: Dict[str, Any]) -> None:
-        """Aggiorna barra salti VERO/FALSO e sincronizza Disassembly → Ghidra C."""
+        """Aggiorna barra salti VERO/FALSO, sincronizza CFG (funzione + riga) e Disassembly → Ghidra C."""
         self._update_branch_info_bar(row)
-        if self._syncing_c_disasm or not self.c_functions or not self.static_prog:
+        if not self.static_prog:
             return
         st_addr = row.get("static_addr")
         if st_addr is None:
             return
-        fn = self.static_prog.find_function_containing(int(st_addr)) or self.static_prog.functions_by_addr.get(int(st_addr))
-        if not fn or fn.orig_name not in self.c_functions:
+        st_int = int(st_addr)
+        fn = self.static_prog.find_function_containing(st_int) or self.static_prog.functions_by_addr.get(st_int)
+        if not fn:
             return
-        fdata = self.c_functions[fn.orig_name]
-        c_line = GhidraMixin.find_c_line_for_addr(fdata, int(st_addr))
-        if self._active_c_func_name != fn.orig_name:
-            for i in range(self.c_func_tree.topLevelItemCount()):
-                it = self.c_func_tree.topLevelItem(i)
-                if it.text(0) == fn.orig_name:
-                    self.c_func_tree.setCurrentItem(it)
-                    break
-            self._render_active_c_function(fn.orig_name, highlight_line=c_line)
-        elif c_line is not None:
-            self._syncing_c_disasm = True
-            try:
-                self._highlight_c_line(c_line)
-            finally:
-                self._syncing_c_disasm = False
+
+        # Cambia automaticamente il contesto del grafo CFG e seleziona la riga esatta
+        if getattr(self, "_active_cfg_func_addr", None) != fn.start_addr:
+            self._refresh_cfg_for_addr(fn.start_addr)
+        self.cfg_view.select_address(st_int, center=False)
+
+        if self._syncing_c_disasm:
+            return
+        self._sync_ghidra_to_addr(st_int)
 
     def _on_c_cursor_moved(self) -> None:
-        """Sincronizzazione Ghidra C → Disassembly: cliccando una riga C salta all'istruzione Assembly esatta."""
+        """Sincronizzazione Ghidra C → Disassembly + Grafo CFG: centra sull'istruzione ESATTA senza cancellare la selezione."""
         if self._syncing_c_disasm or not self._active_c_func_name:
             return
         fdata = self.c_functions.get(self._active_c_func_name)
         if not fdata:
             return
-        line_no = self.c_editor.textCursor().blockNumber() + 1
-        addrs = GhidraMixin.find_addrs_for_c_lines(fdata, line_no, line_no)
-        if not addrs:
+        cur = self.c_editor.textCursor()
+        doc = self.c_editor.document()
+        if cur.hasSelection():
+            lo_blk = doc.findBlock(cur.selectionStart()).blockNumber()
+            hi_blk = doc.findBlock(cur.selectionEnd()).blockNumber()
+            g_lo = self._ghidra_line_for_block(lo_blk)
+            g_hi = self._ghidra_line_for_block(hi_blk)
+            start_ln, end_ln = min(g_lo, g_hi), max(g_lo, g_hi)
+        else:
+            start_ln = end_ln = self._ghidra_line_for_block(cur.blockNumber())
+        best_addr = GhidraMixin.find_best_addr_for_c_line(
+            fdata,
+            start_ln,
+            end_ln,
+            static_prog=self.static_prog,
+        )
+        if best_addr is None:
             return
         self._syncing_c_disasm = True
         try:
-            self._highlight_c_line(line_no)
-            self.disasm_view.jump_to_address(addrs[0], push_history=False)
+            # move_cursor=False preserva intatta la selezione del testo effettuata dall'utente in Ghidra!
+            self._highlight_c_line(start_ln, move_cursor=False)
+            self.disasm_view.jump_to_address(best_addr, push_history=False)
+            self._refresh_cfg_for_addr(best_addr)
+            self.cfg_view.select_address(best_addr, center=(self.studio_subview == "cfg"))
         finally:
             self._syncing_c_disasm = False
 
+    @staticmethod
+    def _extract_c_identifier(cur: QTextCursor) -> str:
+        """Estrae l'identificatore C completo (inclusi underscore come `var_0`, `local_18`, `flag`) dalla selezione o dal cursore."""
+        if cur.hasSelection():
+            sel = cur.selectedText().replace("\u2029", "\n").strip()
+            m = re.search(r"[A-Za-z_][A-Za-z0-9_]*", sel)
+            return m.group(0) if m else ""
+        line_txt = cur.block().text()
+        if not line_txt:
+            return ""
+        col = max(0, min(cur.positionInBlock(), len(line_txt)))
+        # Se il cursore è subito dopo l'ultimo carattere di un identificatore (es. fine parola), guarda a sinistra
+        if col == len(line_txt) or not (line_txt[col].isalnum() or line_txt[col] == "_"):
+            if col > 0 and (line_txt[col - 1].isalnum() or line_txt[col - 1] == "_"):
+                col -= 1
+            else:
+                return ""
+        lo = col
+        while lo > 0 and (line_txt[lo - 1].isalnum() or line_txt[lo - 1] == "_"):
+            lo -= 1
+        hi = col + 1
+        while hi < len(line_txt) and (line_txt[hi].isalnum() or line_txt[hi] == "_"):
+            hi += 1
+        tok = line_txt[lo:hi]
+        return tok if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", tok) else ""
+
     def _c_word_under_cursor(self) -> str:
-        cur = self.c_editor.textCursor()
-        cur.select(QTextCursor.SelectionType.WordUnderCursor)
-        return cur.selectedText().strip()
+        return self._extract_c_identifier(self.c_editor.textCursor())
 
     def _on_c_editor_ctx_menu(self, pos) -> None:
-        cur = self.c_editor.cursorForPosition(pos)
-        self.c_editor.setTextCursor(cur)
-        tok = self._c_word_under_cursor()
+        # Preserva l'eventuale selezione attiva dell'utente (es. `var_0` o `flag`) senza resettare il cursore!
+        cur = self.c_editor.textCursor()
+        tok = self._extract_c_identifier(cur) if cur.hasSelection() else ""
+        if not tok:
+            click_cur = self.c_editor.cursorForPosition(pos)
+            tok = self._extract_c_identifier(click_cur)
         t = self.tr.t
         menu = QMenu(self)
         if tok:
@@ -367,20 +515,44 @@ class GhidraControllerMixin:
         if not ok or not new_nm.strip():
             return
         clean_new = new_nm.strip()
-        # Se è un dato globale noto, rinomina anche in project_db
+        matched_global_or_func = False
         if self.static_prog:
+            # 1. Controlla se è un dato globale noto
             for st_a, ds in self.static_prog.data_symbols_by_addr.items():
                 if ds.orig_name == tok or self.project_db.display_data_name(ds.orig_name, st_a) == tok:
                     self.project_db.set_label(st_a, clean_new)
-                    self._render_sidebar_tree()
-                    self._refresh_globals_and_network()
+                    matched_global_or_func = True
                     break
-        # Salva mappatura locale per la funzione C corrente e ridisegna subito
+            # 2. Altrimenti controlla se è una funzione nota
+            if not matched_global_or_func:
+                for fn in self.static_prog.sorted_functions:
+                    if fn.orig_name == tok or self.project_db.display_func_name(fn.orig_name, fn.start_addr) == tok:
+                        self.project_db.rename_function(fn.orig_name, clean_new, func_static_addr=fn.start_addr)
+                        matched_global_or_func = True
+                        break
+        # 3. Salva sempre in project_db (persistente!) + mappa locale per la funzione C corrente
         fmap = self._c_var_renames.setdefault(fn_nm, {})
         orig_key = next((k for k, v in fmap.items() if v == tok), tok)
         fmap[orig_key] = clean_new
-        cur_ln = self.c_editor.textCursor().blockNumber() + 1
+        if not matched_global_or_func:
+            self.project_db.rename_c_variable(orig_key, clean_new)
+
+        # 4. Propaga immediatamente a Disassembly, Sidebar, Globali, CFG e Codice C
+        cur_row = self.disasm_view.current_row_dict()
+        cur_disasm_addr = cur_row.get("static_addr") if cur_row else None
+        self._populate_disasm_static()
+        if cur_disasm_addr is not None:
+            self._syncing_c_disasm = True
+            try:
+                self.disasm_view.jump_to_address(int(cur_disasm_addr), push_history=False)
+            finally:
+                self._syncing_c_disasm = False
+        self._render_sidebar_tree()
+        self._refresh_globals_and_network()
+        cur_ln = self._ghidra_line_for_block(self.c_editor.textCursor().blockNumber())
         self._render_active_c_function(fn_nm, highlight_line=cur_ln)
+        if getattr(self, "_active_cfg_func_addr", None) is not None:
+            self._refresh_cfg_for_addr(int(self._active_cfg_func_addr), force=True)
 
     def _who_touches_c_symbol(self, tok: str) -> None:
         if not self.static_prog:

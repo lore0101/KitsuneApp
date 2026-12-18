@@ -340,6 +340,9 @@ class AsmSyntaxDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+_UNSET = object()
+
+
 class DisasmTableModel(QAbstractTableModel):
     """Modello virtuale zero-copia per le righe del disassembly (header funzioni + istruzioni)."""
 
@@ -395,13 +398,13 @@ class DisasmTableModel(QAbstractTableModel):
 
     def update_markers(
         self,
-        rip_addr: Optional[int] = None,
+        rip_addr: Any = _UNSET,
         bp_addrs: Optional[Set[int]] = None,
         patch_addrs: Optional[Set[int]] = None,
         comments: Optional[Dict[int, str]] = None,
         bookmark_addrs: Optional[Set[int]] = None,
     ) -> None:
-        if rip_addr is not None or self.rip_addr is not None:
+        if rip_addr is not _UNSET:
             self.rip_addr = rip_addr
         if bp_addrs is not None:
             self.bp_addrs = set(bp_addrs)

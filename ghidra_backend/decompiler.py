@@ -880,26 +880,103 @@ class GhidraDecompiler:
         normalized.sort(key=lambda x: x["rel_start_int"])
         return normalized
 
-    @staticmethod
-    def find_c_line_for_addr(fn: dict, static_addr: int) -> int | None:
-        """Restituisce il numero di riga C (1-based) esatto corrispondente a `static_addr` (fallback ±16B)."""
+    _C_COND_RE = re.compile(r"\b(?:if|while|for)\s*\(|==|!=|<=|>=|<(?!=)|>(?!=)")
+    _C_CALL_RE = re.compile(r"\b(?!if\b|while\b|for\b|switch\b|return\b|sizeof\b|catch\b)[A-Za-z_][A-Za-z0-9_]*\s*\(")
+    _CMP_MNEMS = frozenset({"cmp", "test", "ucomiss", "ucomisd", "comiss", "comisd", "cmpsb", "cmpsw", "cmpsd", "cmpsq"})
+
+    @classmethod
+    def find_c_line_for_addr(cls, fn: dict, static_addr: int, static_prog=None) -> int | None:
+        """Restituisce il numero di riga C (1-based) esatto per `static_addr` (exact -> range containment -> fallback ±16B)."""
         if not fn or static_addr is None:
             return None
-        best_line = None
-        best_dist = None
-        for l_idx, l_obj in enumerate(fn.get("lines", []), start=1):
+        lines = fn.get("lines", [])
+        if not lines:
+            return None
+
+        ins_mnem = ""
+        if static_prog is not None:
+            ins_obj = static_prog.insns_by_addr.get(int(static_addr))
+            if ins_obj is not None:
+                ins_mnem = (ins_obj.mnemonic or "").lower()
+
+        def _sem_bonus(line_text: str) -> int:
+            if not ins_mnem:
+                return 0
+            if ins_mnem == "call" and cls._C_CALL_RE.search(line_text):
+                return 2
+            if (ins_mnem in cls._CMP_MNEMS or ins_mnem.startswith("j")) and cls._C_COND_RE.search(line_text):
+                return 2
+            if ins_mnem in ("ret", "retn") and re.search(r"\breturn\b", line_text):
+                return 2
+            return 0
+
+        exact_matches: list[tuple[int, int]] = []  # (score, l_idx)
+        range_matches: list[tuple[int, int, int]] = []  # (span, -bonus, l_idx)
+        addr_to_lines: dict[int, list[tuple[int, int]]] = {}  # addr -> [(bonus, l_idx), ...]
+        near_matches: list[tuple[int, int, int, int]] = []  # (is_before, dist, -bonus, -l_idx)
+
+        for l_idx, l_obj in enumerate(lines, start=1):
+            l_txt = str(l_obj.get("t", ""))
+            parsed_addrs: list[int] = []
             for a_hex in l_obj.get("a", []):
                 try:
-                    a_int = int(a_hex, 16)
+                    parsed_addrs.append(int(a_hex, 16))
                 except ValueError:
                     continue
-                if a_int == static_addr:
-                    return l_idx
+            if not parsed_addrs:
+                continue
+            bonus = _sem_bonus(l_txt)
+            for a_int in parsed_addrs:
+                addr_to_lines.setdefault(a_int, []).append((bonus, l_idx))
+            if static_addr in parsed_addrs:
+                exact_matches.append((bonus, l_idx))
+                continue
+            lo_a, hi_a = min(parsed_addrs), max(parsed_addrs)
+            if lo_a <= static_addr <= hi_a:
+                range_matches.append((hi_a - lo_a, -bonus, l_idx))
+            for a_int in parsed_addrs:
                 d = abs(a_int - static_addr)
-                if d <= 16 and (best_dist is None or d < best_dist):
-                    best_dist = d
-                    best_line = l_idx
-        return best_line
+                if d <= 16:
+                    # Preferisce lo statement che segue (`a_int >= static_addr`, es. setup `mov/lea` -> `call`/`cmp`)
+                    # invece dello statement sopra già concluso!
+                    is_before = 0 if a_int >= static_addr else 1
+                    near_matches.append((is_before, d, -bonus, -l_idx))
+
+        if exact_matches:
+            # Preferisce la riga con bonus semantico maggiore (e a parità l'ultima, non quella di setup sopra)
+            exact_matches.sort(key=lambda x: (x[0], x[1]), reverse=True)
+            return exact_matches[0][1]
+        if range_matches:
+            range_matches.sort()
+            return range_matches[0][2]
+
+        # Pass 3 (x86-64 statement forward-walk): le istruzioni `mov`/`lea`/`xor` di preparazione argomenti
+        # appartengono alla `call`/`cmp` SUCCESSIVA, mai alla `call` precedente già conclusa!
+        if static_prog is not None:
+            fn_rec = static_prog.find_function_containing(int(static_addr))
+            if fn_rec is not None and fn_rec.insn_addrs:
+                try:
+                    pos = fn_rec.insn_addrs.index(int(static_addr))
+                except ValueError:
+                    pos = -1
+                if pos >= 0:
+                    for step in range(1, 8):
+                        if pos + step >= len(fn_rec.insn_addrs):
+                            break
+                        nxt_a = fn_rec.insn_addrs[pos + step]
+                        if nxt_a in addr_to_lines:
+                            hits = sorted(addr_to_lines[nxt_a], key=lambda x: (x[0], x[1]), reverse=True)
+                            return hits[0][1]
+                        nxt_ins = static_prog.insns_by_addr.get(nxt_a)
+                        if nxt_ins is not None:
+                            nm = (nxt_ins.mnemonic or "").lower()
+                            if nm == "call" or nm.startswith("j") or nm in ("ret", "retn"):
+                                break
+
+        if near_matches:
+            near_matches.sort()
+            return -near_matches[0][3]
+        return None
 
     @staticmethod
     def find_addrs_for_c_lines(fn: dict, start_line: int, end_line: int) -> list[int]:
@@ -938,3 +1015,91 @@ class GhidraDecompiler:
                 if found:
                     return found
         return []
+
+    @classmethod
+    def find_best_addr_for_c_line(
+        cls,
+        fn: dict,
+        start_line: int,
+        end_line: int | None = None,
+        static_prog=None,
+    ) -> int | None:
+        """Sceglie l'istruzione Assembly ESATTA corrispondente alla riga C (es. `call` o `cmp`, non la `mov`/`lea` sopra)."""
+        hi_line = start_line if end_line is None else end_line
+        addrs = cls.find_addrs_for_c_lines(fn, start_line, hi_line)
+        if not addrs:
+            return None
+        if static_prog is None:
+            return addrs[-1]
+
+        lines = fn.get("lines", [])
+        lo = max(1, min(int(start_line), len(lines)))
+        hi = max(lo, min(int(hi_line), len(lines)))
+        c_text = " ".join(str(lines[i - 1].get("t", "")) for i in range(lo, hi + 1))
+
+        # Costruisce la finestra di istruzioni coperte dalla riga C + lookahead breve (fino a 3 setup insn nella stessa funzione)
+        sorted_addrs = sorted(addrs)
+        cand_addrs: list[int] = list(sorted_addrs)
+        seen_c = set(cand_addrs)
+        fn_rec = static_prog.find_function_containing(sorted_addrs[0])
+        if fn_rec is not None and fn_rec.insn_addrs:
+            lo_a, hi_a = sorted_addrs[0], sorted_addrs[-1]
+            hi_idx = -1
+            for idx, a in enumerate(fn_rec.insn_addrs):
+                if lo_a <= a <= hi_a:
+                    if a not in seen_c:
+                        seen_c.add(a)
+                        cand_addrs.append(a)
+                    hi_idx = idx
+            if hi_idx >= 0:
+                for step in range(1, 4):
+                    if hi_idx + step >= len(fn_rec.insn_addrs):
+                        break
+                    nxt_a = fn_rec.insn_addrs[hi_idx + step]
+                    if nxt_a not in seen_c:
+                        seen_c.add(nxt_a)
+                        cand_addrs.append(nxt_a)
+                    nxt_ins = static_prog.insns_by_addr.get(nxt_a)
+                    if nxt_ins is not None:
+                        nm = (nxt_ins.mnemonic or "").lower()
+                        if nm == "call" or nm in cls._CMP_MNEMS or nm.startswith("j") or nm in ("ret", "retn"):
+                            break
+
+        cand_addrs.sort()
+        cands = [(a, static_prog.insns_by_addr.get(a)) for a in cand_addrs]
+        cands = [(a, ins) for a, ins in cands if ins is not None]
+        if not cands:
+            return sorted_addrs[-1]
+
+        is_cond = bool(cls._C_COND_RE.search(c_text))
+        is_call = bool(cls._C_CALL_RE.search(c_text))
+        is_ret = bool(re.search(r"\breturn\b", c_text))
+
+        # 1. Riga di confronto / condizione (if, while, ==, !=, <, >): centra su `cmp`/`test` (non sulla `mov` sopra!)
+        if is_cond:
+            for a, ins in cands:
+                if (ins.mnemonic or "").lower() in cls._CMP_MNEMS:
+                    return a
+            # Se il confronto è sul valore di ritorno di una call nella stessa if (es. `if (strcmp(...) == 0)`):
+            if is_call:
+                for a, ins in cands:
+                    if (ins.mnemonic or "").lower() == "call":
+                        return a
+            for a, ins in cands:
+                if (ins.mnemonic or "").lower().startswith("j"):
+                    return a
+
+        # 2. Riga di chiamata a funzione (es. `puts("hi")`): centra sulla `call` (non sulla `lea rdi` sopra!)
+        if is_call:
+            for a, ins in cands:
+                if (ins.mnemonic or "").lower() == "call":
+                    return a
+
+        # 3. Riga di return: centra su `ret` se presente nella finestra della riga
+        if is_ret:
+            for a, ins in cands:
+                if (ins.mnemonic or "").lower() in ("ret", "retn") and a in sorted_addrs:
+                    return a
+
+        # 4. Default: preferisci l'ultima istruzione della riga C (es. store/ALU invece del caricamento registro iniziale)
+        return sorted_addrs[-1]

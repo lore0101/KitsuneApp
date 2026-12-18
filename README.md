@@ -8,7 +8,7 @@
 ![Platform](https://img.shields.io/badge/platform-Linux%20x86--64%20%2B%20Win%20PE32%2FPE32%2B-0F172A?logo=linux)
 ![UI](https://img.shields.io/badge/UI-Qt%206%20(PySide6)-41CD52?logo=qt&logoColor=white)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3B82F6?logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/unit%20tests-35%2F35%20passing-10B981)
+![Tests](https://img.shields.io/badge/unit%20tests-36%2F36%20passing-10B981)
 ![Languages](https://img.shields.io/badge/i18n-20%20languages%20(JSON)-8B5CF6)
 ![License](https://img.shields.io/badge/license-MIT-F97316)
 
@@ -312,7 +312,7 @@ KitsuneApp/
 │   └── i18n*.py                   # Live 20-language translation loader & catalog (407+ keys)
 ├── errors/                        # 360° Diagnostic & Error Recovery System (36 codes × 20 languages + MANUAL.md)
 ├── examples/                      # Linux ELF, Self-Unpacking CTF, Var Tracker, Ghidra Profiles & Windows PE64 demos
-└── tests/                         # Automated unit & integration test suite (35 tests)
+└── tests/                         # Automated unit & integration test suite (36 tests)
 ```
 
 ---
@@ -327,7 +327,7 @@ See the full troubleshooting reference in **[errors/MANUAL.md](errors/MANUAL.md)
 
 ## 🧪 Running Tests & CI
 
-Kitsune includes a **35-test automated suite** verified by GitHub Actions across **Python 3.10, 3.11, 3.12, and 3.13**:
+Kitsune includes a **36-test automated suite** verified by GitHub Actions across **Python 3.10, 3.11, 3.12, and 3.13**:
 
 ```bash
 # Bytecode & syntax check across all packages

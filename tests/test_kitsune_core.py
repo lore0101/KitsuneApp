@@ -1578,6 +1578,101 @@ class KitsuneCoreTests(unittest.TestCase):
         self.assertEqual(len(db.patches), 1)
         self.assertEqual(db.patches[0].patch_hex, "9090")
 
+    def test_ghidra_exact_sync_rename_calc_and_cfg_context(self) -> None:
+        from ghidra_backend.decompiler import GhidraDecompiler
+
+        # 1. Costruisci una funzione sintetica con setup `lea` prima di `call` e `mov` prima di `cmp` + `jne`
+        sp = StaticProgram(binary_path="syn_sync", is_pie=False, entry_addr=0x401000, arch="x86_64", is_stripped=False)
+        insns = [
+            InsnRecord(0x401000, "0x401000", 7, b"\x00" * 7, "lea", "rdi, [rip+0x200]", "lea rdi, [rip+0x200]", ".text", 0x401000, "seq", next_addr=0x401007),
+            InsnRecord(0x401007, "0x401007", 5, b"\x00" * 5, "call", "0x401200 <puts>", "call 0x401200 <puts>", ".text", 0x401000, "call", target_addr=0x401200, next_addr=0x40100C),
+            InsnRecord(0x40100C, "0x40100c", 3, b"\x00" * 3, "mov", "eax, DWORD PTR [rbp-0x4]", "mov eax, DWORD PTR [rbp-0x4]", ".text", 0x401000, "seq", next_addr=0x40100F),
+            InsnRecord(0x40100F, "0x40100f", 3, b"\x00" * 3, "cmp", "eax, 0x42", "cmp eax, 0x42", ".text", 0x401000, "seq", next_addr=0x401012),
+            InsnRecord(0x401012, "0x401012", 2, b"\x00" * 2, "jne", "0x401020", "jne 0x401020", ".text", 0x401000, "cond", target_addr=0x401020, next_addr=0x401014),
+            InsnRecord(0x401014, "0x401014", 1, b"\xc3", "ret", "", "ret", ".text", 0x401000, "ret", next_addr=None),
+        ]
+        for ins in insns:
+            sp.insns_by_addr[ins.addr] = ins
+        sp.functions_by_addr[0x401000] = FunctionRecord(
+            0x401000, 0x401015, "main", ".text", insn_addrs=[i.addr for i in insns]
+        )
+        sp.finalize_indices()
+
+        gh_fn = {
+            "name": "main",
+            "rel_start": "0x401000",
+            "rel_start_int": 0x401000,
+            "lines": [
+                {"t": "int main(void) {", "a": []},
+                {"t": '  puts("hello");', "a": ["0x401000", "0x401007"]},
+                {"t": "  if (var_0 == 0x42) {", "a": ["0x40100c", "0x401012"]},  # nota: 0x40100f (cmp) è tra mov e jne!
+                {"t": "    return 0;", "a": ["0x401014"]},
+                {"t": "  }", "a": []},
+                {"t": "}", "a": []},
+            ],
+        }
+
+        # C -> Disasm: la chiamata C deve centrare ESATTAMENTE su `call` (0x401007), NON su `lea` (0x401000)!
+        self.assertEqual(GhidraDecompiler.find_best_addr_for_c_line(gh_fn, 2, 2, static_prog=sp), 0x401007)
+        # C -> Disasm: l'if C deve centrare ESATTAMENTE su `cmp` (0x40100f), NON su `mov` (0x40100c)!
+        self.assertEqual(GhidraDecompiler.find_best_addr_for_c_line(gh_fn, 3, 3, static_prog=sp), 0x40100F)
+        # Disasm -> C: cliccando `cmp` (0x40100f) o `lea` setup (0x401000) deve selezionare la riga esatta (non quella sopra)!
+        self.assertEqual(GhidraDecompiler.find_c_line_for_addr(gh_fn, 0x40100F, static_prog=sp), 3)
+        self.assertEqual(GhidraDecompiler.find_c_line_for_addr(gh_fn, 0x401007, static_prog=sp), 2)
+        self.assertEqual(GhidraDecompiler.find_c_line_for_addr(gh_fn, 0x401000, static_prog=sp), 2)
+
+        # 2. Verifica statica regressioni su Calcolatrice, Rinomina, Selezione C, NoWrap/findBlockByNumber e Cambio Contesto CFG
+        repo_root = Path(__file__).resolve().parent.parent
+        ed_src = (repo_root / "ui_qt" / "essential_dialogs.py").read_text(encoding="utf-8")
+        gh_src = (repo_root / "ui_qt" / "ghidra_controller.py").read_text(encoding="utf-8")
+        mw_src = (repo_root / "ui_qt" / "main_window.py").read_text(encoding="utf-8")
+        gdb_src = (repo_root / "ui_qt" / "gdb_controller.py").read_text(encoding="utf-8")
+        self.assertIn("_i32, _i64, safe_eval_re_expression", ed_src)
+        self.assertIn("move_cursor=False", gh_src)
+        self.assertIn("apply_to_c_code", gh_src)
+        self.assertNotIn("findBlockByLineNumber", gh_src)
+        self.assertIn("findBlockByNumber", gh_src)
+        self.assertIn("LineWrapMode.NoWrap", mw_src)
+        self.assertIn("format_static_insn", mw_src)
+        self.assertIn("self._refresh_cfg_for_addr(st_rip)", gdb_src)
+
+        # 3. Se Qt6 è disponibile, verifica dal vivo che EvalCalcQtDialog popoli TUTTI e 6 i campi (inclusi Signed, Binary, ASCII, LE)
+        if is_qt6_available():
+            from PySide6.QtWidgets import QApplication
+            from other_tools.i18n import Translator
+            from ui_qt.essential_dialogs import EvalCalcQtDialog
+
+            app = QApplication.instance() or QApplication([])
+            dlg = EvalCalcQtDialog(None, Translator("it"), regs={"rax": "0x4142"})
+            dlg.expr_ed.setText("$rax + 1")
+            app.processEvents()
+            self.assertIn("0x4143", dlg.out_hex.text())
+            self.assertEqual(dlg.out_udec.text(), str(0x4143))
+            self.assertIn("i64=16707", dlg.out_sdec.text())
+            self.assertTrue(bool(dlg.out_bin.text().strip()))
+            self.assertIn("CA", dlg.out_ascii.text())
+            self.assertEqual(dlg.out_le.text(), "43 41")
+            self.assertEqual(dlg.lbl_err.text(), "")
+            dlg.close()
+
+            # 4. Verifica colorazione CFG (ASM & C) e selezione riga esatta nel grafo CFG
+            from static_engine.cfg_engine import CfgBuilder
+            from ui_qt.cfg_widget import CfgQtWidget, format_asm_line_html, format_c_line_html
+
+            asm_h = format_asm_line_html("0x40100f", "cmp eax, 0x42", theme_name="dark")
+            self.assertIn("cmp", asm_h)
+            self.assertIn("color:", asm_h)
+            c_h = format_c_line_html('if (x == 0x42) puts("<ok>");', theme_name="dark")
+            self.assertIn("&lt;ok&gt;", c_h)
+
+            cfg_obj = CfgBuilder.build_for_function(0x401000, sp, None, ghidra_func=gh_fn)
+            cfg_w = CfgQtWidget(Translator("it"), theme_name="dark", font_size=10)
+            cfg_w.set_cfg(cfg_obj, rip_addr=0x401007)
+            self.assertTrue(cfg_w.select_address(0x40100F, center=True))
+            self.assertEqual(cfg_w.selected_addr, 0x40100F)
+            self.assertTrue(len(cfg_w._selected_items) >= 1)
+            cfg_w.close()
+
     def test_qt6_installer_os_detection_and_elevation(self) -> None:
         from other_tools.qt_installer import build_elevated_command, detect_os_qt6_plan
 

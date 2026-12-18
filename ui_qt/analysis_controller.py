@@ -135,23 +135,44 @@ class AnalysisControllerMixin:
             self.disasm_view.jump_to_address(int(addr))
 
     def _on_cfg_block_clicked(self, start_addr: int) -> None:
+        self.studio_subview = "disasm"
         self.studio_stack.setCurrentWidget(self.disasm_view)
         self.disasm_view.jump_to_address(int(start_addr))
 
-    def _refresh_cfg_for_current(self) -> None:
+    def _on_cfg_line_selected(self, static_addr: int) -> None:
+        """Click su una riga del Grafo CFG: sincronizza Disassembly + Ghidra C senza uscire dal grafo."""
+        st_int = int(static_addr)
+        self._syncing_c_disasm = True
+        try:
+            self.disasm_view.jump_to_address(st_int, push_history=False)
+        finally:
+            self._syncing_c_disasm = False
+        if hasattr(self, "_sync_ghidra_to_addr"):
+            self._sync_ghidra_to_addr(st_int)
+
+    def _refresh_cfg_for_current(self, force: bool = False) -> None:
         row = self.disasm_view.current_row_dict()
         addr = row.get("static_addr") if row else None
         if addr is not None:
-            self._refresh_cfg_for_addr(int(addr))
+            self._refresh_cfg_for_addr(int(addr), force=force)
 
-    def _refresh_cfg_for_addr(self, addr: int) -> None:
+    def _refresh_cfg_for_addr(self, addr: int, force: bool = False) -> None:
         if not self.static_prog:
             return
         fn = self.static_prog.find_function_containing(addr) or self.static_prog.functions_by_addr.get(addr)
         if not fn:
             return
-        gfn = self.c_functions.get(fn.orig_name)
+        if (
+            not force
+            and getattr(self, "_active_cfg_func_addr", None) == fn.start_addr
+            and self.cfg_view.current_cfg is not None
+        ):
+            if self.cfg_view.current_rip != self.current_rip:
+                self.cfg_view.set_cfg(self.cfg_view.current_cfg, self.current_rip, preserve_view=True)
+            return
+        _gname, gfn = self._find_ghidra_func_for_static(fn) if hasattr(self, "_find_ghidra_func_for_static") else (None, self.c_functions.get(fn.orig_name))
         cfg = CfgBuilder.build_for_function(fn.start_addr, self.static_prog, self.project_db, ghidra_func=gfn)
+        self._active_cfg_func_addr = fn.start_addr
         self.cfg_view.set_cfg(cfg, self.current_rip)
 
     def _action_goto_addr(self) -> None:
@@ -200,7 +221,41 @@ class AnalysisControllerMixin:
         addr = row.get("static_addr")
         if addr is None:
             return
-        fn = self.static_prog.find_function_containing(int(addr)) or self.static_prog.functions_by_addr.get(int(addr))
+        st_int = int(addr)
+        fn = self.static_prog.find_function_containing(st_int) or self.static_prog.functions_by_addr.get(st_int)
+
+        # Rinomina sensibile al contesto su istruzione: variabile stack -> dato globale -> target call/jmp -> funzione
+        if row.get("kind") == "insn":
+            ins = self.static_prog.insns_by_addr.get(st_int)
+            if ins is not None:
+                stack_key = self.project_db.canonicalize_stack_expr(ins.code)
+                if stack_key and fn is not None:
+                    cur_sv = self.project_db.get_stack_var(fn.start_addr, stack_key) or stack_key
+                    new_nm, ok = QInputDialog.getText(
+                        self,
+                        self.tr.t("dlg_ren_sym_title"),
+                        self.tr.t("dlg_ren_sym_prompt", name=cur_sv, fn=self.project_db.display_func_name(fn.orig_name, fn.start_addr)),
+                        text=cur_sv,
+                    )
+                    if ok:
+                        self.project_db.set_stack_var(fn.start_addr, stack_key, new_nm)
+                        self._populate_disasm_static()
+                        self.disasm_view.jump_to_address(st_int, push_history=False)
+                        if getattr(self, "_active_cfg_func_addr", None) == fn.start_addr:
+                            self._refresh_cfg_for_addr(fn.start_addr, force=True)
+                    return
+                if ins.rip_rel_addr is not None:
+                    self._rename_data(int(ins.rip_rel_addr))
+                    return
+                if ins.target_addr is not None:
+                    tgt = int(ins.target_addr)
+                    if tgt in self.static_prog.functions_by_addr:
+                        self._rename_func(tgt)
+                        return
+                    if tgt in self.static_prog.data_symbols_by_addr:
+                        self._rename_data(tgt)
+                        return
+
         if fn:
             self._rename_func(fn.start_addr)
 
@@ -218,10 +273,18 @@ class AnalysisControllerMixin:
             text=cur,
         )
         if ok:
+            cur_row = self.disasm_view.current_row_dict()
+            keep_addr = cur_row.get("static_addr") if cur_row else fn_addr
             self.project_db.rename_function(fn.orig_name, new_nm, func_static_addr=fn_addr)
             self._populate_disasm_static()
+            if keep_addr is not None:
+                self.disasm_view.jump_to_address(int(keep_addr), push_history=False)
             self._render_sidebar_tree()
             self._refresh_globals_and_network()
+            if getattr(self, "_active_cfg_func_addr", None) is not None:
+                self._refresh_cfg_for_addr(int(self._active_cfg_func_addr), force=True)
+            if self._active_c_func_name:
+                self._render_active_c_function(self._active_c_func_name)
 
     def _rename_data(self, st_addr: int) -> None:
         ds = self.static_prog.data_symbols_by_addr.get(st_addr) if self.static_prog else None
@@ -234,9 +297,18 @@ class AnalysisControllerMixin:
             text=cur,
         )
         if ok:
+            cur_row = self.disasm_view.current_row_dict()
+            keep_addr = cur_row.get("static_addr") if cur_row else None
             self.project_db.set_label(st_addr, new_nm)
+            self._populate_disasm_static()
+            if keep_addr is not None:
+                self.disasm_view.jump_to_address(int(keep_addr), push_history=False)
             self._render_sidebar_tree()
             self._refresh_globals_and_network()
+            if getattr(self, "_active_cfg_func_addr", None) is not None:
+                self._refresh_cfg_for_addr(int(self._active_cfg_func_addr), force=True)
+            if self._active_c_func_name:
+                self._render_active_c_function(self._active_c_func_name)
 
     def _action_comment_current(self) -> None:
         row = self.disasm_view.current_row_dict()

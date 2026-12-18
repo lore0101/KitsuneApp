@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from other_tools.theme_palette import get_mono_font_family
-from other_tools.tools_core import safe_eval_re_expression
+from other_tools.tools_core import _i32, _i64, safe_eval_re_expression
 
 
 # =============================================================================
@@ -402,18 +402,21 @@ class EvalCalcQtDialog(QDialog):
             self.lbl_err.setText(f"⚠ {exc}")
             return
         self.lbl_err.clear()
-        u64 = val & 0xFFFFFFFFFFFFFFFF
-        self.out_hex.setText(f"0x{u64:x}   (32-bit: 0x{val & 0xFFFFFFFF:08x})")
-        self.out_udec.setText(str(u64))
-        self.out_sdec.setText(f"i64={_i64(val)}   |   i32={_i32(val)}")
-        nbits = 8 if u64 <= 0xFF else (16 if u64 <= 0xFFFF else (32 if u64 <= 0xFFFFFFFF else 64))
-        b_str = format(u64, f"0{nbits}b")
-        grouped = " ".join(b_str[i:i + 4] for i in range(0, len(b_str), 4))
-        self.out_bin.setText(grouped)
-        raw_le = u64.to_bytes(max(1, (u64.bit_length() + 7) // 8), "little")
-        asc = "".join(chr(b) if 32 <= b <= 126 else "." for b in raw_le)
-        self.out_ascii.setText(f'"{asc}"')
-        self.out_le.setText(" ".join(f"{b:02x}" for b in raw_le))
+        try:
+            u64 = val & 0xFFFFFFFFFFFFFFFF
+            self.out_hex.setText(f"0x{u64:x}   (32-bit: 0x{val & 0xFFFFFFFF:08x})")
+            self.out_udec.setText(str(u64))
+            self.out_sdec.setText(f"i64={_i64(val)}   |   i32={_i32(val)}")
+            nbits = 8 if u64 <= 0xFF else (16 if u64 <= 0xFFFF else (32 if u64 <= 0xFFFFFFFF else 64))
+            b_str = format(u64, f"0{nbits}b")
+            grouped = " ".join(b_str[i:i + 4] for i in range(0, len(b_str), 4))
+            self.out_bin.setText(grouped)
+            raw_le = u64.to_bytes(max(1, (u64.bit_length() + 7) // 8), "little")
+            asc = "".join(chr(b) if 32 <= b <= 126 else "." for b in raw_le)
+            self.out_ascii.setText(f'"{asc}"')
+            self.out_le.setText(" ".join(f"{b:02x}" for b in raw_le))
+        except Exception as exc:
+            self.lbl_err.setText(f"⚠ {exc}")
 
     def _run_gdb_eval(self) -> None:
         expr = self.expr_ed.text().strip()

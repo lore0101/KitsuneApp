@@ -184,6 +184,9 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.custom_lib_dirs: List[str] = []
         self.c_functions: Dict[str, Dict[str, Any]] = {}
         self._active_c_func_name: Optional[str] = None
+        self._active_cfg_func_addr: Optional[int] = None
+        self._c_block_to_ghidra_line: List[int] = []
+        self._ghidra_line_to_c_blocks: Dict[int, List[int]] = {}
         self._c_var_renames: Dict[str, Dict[str, str]] = {}  # func_name -> {orig_tok: new_name}
         self._syncing_c_disasm: bool = False
         self._last_packer_report = None
@@ -553,6 +556,7 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.cfg_view = CfgQtWidget(self.tr, self.theme_name, self.font_size)
         self.cfg_view.requestGhidra.connect(self._start_ghidra_decompile)
         self.cfg_view.blockClicked.connect(self._on_cfg_block_clicked)
+        self.cfg_view.lineSelected.connect(self._on_cfg_line_selected)
         self.studio_stack.addWidget(self.disasm_view)
         self.studio_stack.addWidget(self.cfg_view)
         stl.addWidget(self.studio_stack, 1)
@@ -680,6 +684,8 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.c_editor = QPlainTextEdit()
         self.c_editor.setObjectName("CodeView")
         self.c_editor.setReadOnly(True)
+        # NoWrap garantisce corrispondenza 1:1 tra righe visive a schermo e righe Ghidra (nessuno spezzettamento!)
+        self.c_editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.c_editor.cursorPositionChanged.connect(self._on_c_cursor_moved)
         self.c_editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.c_editor.customContextMenuRequested.connect(self._on_c_editor_ctx_menu)
@@ -1518,6 +1524,10 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         self.c_functions.clear()
         self._c_var_renames.clear()
         self._active_c_func_name = None
+        self._active_cfg_func_addr = None
+        self._c_block_to_ghidra_line.clear()
+        self._ghidra_line_to_c_blocks.clear()
+        self.cfg_view.set_cfg(None, None)
         self.c_func_tree.clear()
         self.c_editor.clear()
 
@@ -1584,6 +1594,7 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         if tgt:
             self.disasm_view.jump_to_address(tgt, push_history=False)
             self._inspect_hex_addr(tgt)
+            self._refresh_cfg_for_addr(tgt, force=True)
 
         # Modalità Statica Sicura di default: NON esegue mai il binario all'apertura (protezione anti-malware!)
         elf_info = res.get("elf_info") or {}
@@ -1616,10 +1627,10 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
                     continue
                 p_ent = self.project_db.get_patch_at(ins.addr)
                 if p_ent and p_ent.enabled and p_ent.label:
-                    disp_code = p_ent.label
+                    disp_code = self.project_db.format_static_insn(ins, override_code=p_ent.label)
                     disp_mnem = p_ent.label.split()[0].lower()
                 else:
-                    disp_code = ins.code
+                    disp_code = self.project_db.format_static_insn(ins)
                     disp_mnem = ins.mnemonic
                 nxt_addr = insn_list[i_pos + 1] if (i_pos + 1) < len(insn_list) else (ins.addr + max(1, ins.size))
                 bkind = getattr(ins, "branch_kind", "seq") or "seq"
@@ -1707,8 +1718,7 @@ class KitsuneQtWindow(QMainWindow, AnalysisControllerMixin, GhidraControllerMixi
         kind, addr = meta
         if kind == "func":
             self.disasm_view.jump_to_address(addr)
-            if self.studio_subview == "cfg":
-                self._refresh_cfg_for_addr(addr)
+            self._refresh_cfg_for_addr(addr, force=True)
 
     def _on_sidebar_double_clicked(self, item: QTreeWidgetItem, _col: int) -> None:
         meta = item.data(0, Qt.ItemDataRole.UserRole)

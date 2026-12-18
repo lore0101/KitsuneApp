@@ -712,6 +712,10 @@ class GdbControllerMixin:
                 self.lbl_rip.setText(f"▶ $rip = {hex(rt_rip)}")
                 self.disasm_view.disasm_model.update_markers(rip_addr=st_rip)
                 self.disasm_view.jump_to_address(st_rip, push_history=False)
+                self._refresh_cfg_for_addr(st_rip)
+                self.cfg_view.select_address(st_rip, center=(self.studio_subview == "cfg"))
+                if hasattr(self, "_sync_ghidra_to_addr"):
+                    self._sync_ghidra_to_addr(st_rip)
                 last_wp = getattr(self, "_last_wp_log_item", None)
                 if last_wp is not None:
                     try:
